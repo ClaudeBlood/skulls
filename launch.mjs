@@ -402,23 +402,24 @@ async function list() {
   const s = c.settings;
   if (!d.config || !s.repo) stop('Publish the app first: node launch.mjs publish');
   if (d.listed) return say(`${s.name} is on the Registry already. New versions reach people by themselves once they are published.`);
-  const why = await storage();
-  if (why) return say(`You can't list it from here right now: ${why}.\n\nAsk the Registry to list it instead. Open this form:\n${formLink(s)}\n\nTwo things to fill in there:\n  What do you want?   List my app\n  Your repository     ${s.repo}\nThen press Create.\n\nA person approves each request; they are read once a day. The app works without a listing.`);
   const w = wallet(s.app);
-  const account = await fund(w, COST.list, artOf(c));
   const env = { ...w.env, LEZREG_CONFIG_DIR: join(w.dir, 'lezreg'), LEZREG_STORAGE_API: STORAGE };
   const lezreg = (args) => run(join(bin, 'lezreg'), ['--network', 'testnet', ...args], { env });
   const tail = (r) => (r.err.trim() || r.out).trim().split('\n').slice(-5).join('\n');
+  await install(say, true);
+  const account = (await help(w, ['ensure-wallet', '--wallet-dir', w.env.LEE_WALLET_HOME_DIR])).public;
   // The chain says whether it is listed; the tool can give up before a slow block does.
   const onChain = async () => {
-    const r = await lezreg(['show', s.app, '--json']);
-    try { return JSON.parse(r.out).entries.some((e) => e.entry.registrant === account); } catch { return false; }
+    try { const r = await lezreg(['show', s.app, '--json']); return JSON.parse(r.out).entries.some((e) => e.entry.registrant === account); } catch { return false; }
   };
   const done = () => {
     d.listed = s.version; saveDone(d);
     say(`${s.name} is on the Registry. It shows on https://registry.nameswallet.app/ within 15 minutes.`);
   };
   if (await onChain()) return done();
+  const why = await storage();
+  if (why) return say(`You can't list it from here right now: ${why}.\n\nAsk the Registry to list it instead. Open this form:\n${formLink(s)}\n\nTwo things to fill in there:\n  What do you want?   List my app\n  Your repository     ${s.repo}\nThen press Create.\n\nA person approves each request; they are read once a day. The app works without a listing.`);
+  await fund(w, COST.list, artOf(c));
   const args = ['add', s.repo, '--module', s.app, '--publisher', `Public/${account}`, '--payer', `Public/${account}`, '--developer', s.by,
     '--catalog', `https://raw.githubusercontent.com/${repoOf(c)}/main/basecamp/logos-repo.json`, '--lgx', await released(s), '--commit', await commitOf(s),
     '--title', title(s), '--description', metadata(s).description, '--tag', 'nft', ...(s.sample ? ['--tag', 'sample'] : []),
