@@ -19,6 +19,7 @@ Everything is built. Your job is to fill in three things, then run five commands
 Rules:
 
 - Show the person what `check` printed and get their yes before `create`: the collection can't be changed after. Get a yes before `publish` (their GitHub, public) and before `list` too.
+- If `list` prints a form link, give the link to the person: they send it, not you.
 - `create` can take from 10 minutes to hours; `check` says how long. Let it run. If a command stops, do what it says and run the same command again: it goes on where it stopped and pays for nothing twice.
 - Leave `~/.nft-launcher` alone. It holds the launch wallet and its password: never open, print, copy or delete it.
 - Commit `launched.json`. Never edit it.

@@ -342,16 +342,46 @@ async function publish() {
 
 // ── list ────────────────────────────────────────────────────────────────────
 const PORTS = { api: 18790, listen: 18770 };
+const STORAGE = `http://127.0.0.1:${PORTS.api}/api/storage/v1`;
+/// How many addresses the storage node has for others to fetch from, or -1 if it isn't running.
+async function reachable() {
+  try { return (await (await fetch(`${STORAGE}/debug/info`, { signal: AbortSignal.timeout(5000) })).json()).addrs.length; } catch { return -1; }
+}
+/// Starts a storage node others can reach. Says why not when it can't.
+async function storage() {
+  await install(say, true);
+  if (!hasStorage()) return 'this computer can\'t run the Logos Storage node';
+  if ((await run(join(bin, 'lezreg'), ['--version'])).code !== 0) return 'the Registry\'s tool doesn\'t run on this processor';
+  if (await reachable() > 0) return '';
+  const data = join(HOME, 'storage');
+  say('Starting a Logos Storage node, so others can read your listing. This can take 5 minutes…');
+  const mine = await reachable() < 0;
+  if (mine) await run(join(bin, 'lezreg'), ['storage', 'up', '--api-port', String(PORTS.api), '--listen-port', String(PORTS.listen), '--data-dir', data], { env: { PATH: `${bin}:${process.env.PATH}` } });
+  for (let i = 0; i < 18; i++) {
+    const n = await reachable();
+    if (n > 0) return '';
+    if (n < 0) return 'the Logos Storage node didn\'t start';
+    await pause(10);
+  }
+  // Stops only a node started just now.
+  if (mine) try { process.kill(Number(readFileSync(join(data, 'node.pid'), 'utf8'))); } catch { /* already gone */ }
+  return 'the Logos Storage node couldn\'t join its network';
+}
+/// The Registry's own form, filled in. GitHub adds the label it needs only when a person sends it there.
+export function formLink(s) {
+  const q = new URLSearchParams({ template: 'claim-app.yml', title: `App: ${s.name}`, kind: 'List my app (not published under a name yet)', module: s.app, repo: s.repo, release: `${s.repo}/releases/tag/v${s.version}` });
+  return `https://github.com/jefdiesel/lez-program-registry/issues/new?${q}`;
+}
 async function list() {
   const { c, d } = ready();
   const s = c.settings;
   if (!d.config || !s.repo) stop('Publish the app first: node launch.mjs publish');
   if (d.listed) return say(`${s.name} is on the Registry already. New versions reach people by themselves once they are published.`);
-  await install(say, true);
-  if (!hasStorage()) stop(`Listing needs the Logos Storage node, which this computer can't run (on Linux, check that unzip is installed, then run this again).\nYou can list it in Basecamp instead: open the Program Registry app, press + Add and give it ${s.repo}`);
+  const why = await storage();
+  if (why) return say(`You can't list it from here right now: ${why}.\n\nAsk the Registry to list it instead. Open this filled-in form, check it and press Submit:\n${formLink(s)}\n\nA person approves each request; they are read once a day. The app works without a listing.`);
   const w = wallet(s.app);
   const account = await fund(w, COST.list, artOf(c));
-  const env = { ...w.env, LEZREG_CONFIG_DIR: join(w.dir, 'lezreg'), LEZREG_STORAGE_API: `http://127.0.0.1:${PORTS.api}/api/storage/v1` };
+  const env = { ...w.env, LEZREG_CONFIG_DIR: join(w.dir, 'lezreg'), LEZREG_STORAGE_API: STORAGE };
   const lezreg = (args) => run(join(bin, 'lezreg'), ['--network', 'testnet', ...args], { env });
   const tail = (r) => (r.err + '\n' + r.out).trim().split('\n').slice(-5).join('\n');
   const args = ['add', s.repo, '--module', s.app, '--publisher', `Public/${account}`, '--payer', `Public/${account}`, '--developer', s.by,
@@ -361,8 +391,6 @@ async function list() {
   if (dry.code !== 0 || !plan) stop(`The Registry's check refused it:\n${tail(dry)}`);
   say(dry.out.split('\n').filter((l) => !/^dry-run/.test(l)).join('\n').trim());
   await agree('\nList this app on the LEZ Program Registry?');
-  const up = await lezreg(['storage', 'up', '--api-port', String(PORTS.api), '--listen-port', String(PORTS.listen), '--data-dir', join(HOME, 'storage')]);
-  if (up.code !== 0) stop(`Logos Storage didn't start:\n${tail(up)}`);
   const sent = await lezreg([...args, '--yes', '--plan-sha256', plan[1]]);
   if (sent.code !== 0) stop(`It wasn't listed:\n${tail(sent)}`);
   d.listed = s.version; saveDone(d);

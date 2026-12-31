@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url';
 import * as C from '../lib/collection.mjs';
 import { hashes, pack, readTree, sha256, tar } from '../lib/lgx.mjs';
 import * as L from '../template/qml/logic.mjs';
-import { buildApp, readme } from '../launch.mjs';
+import { buildApp, formLink, readme } from '../launch.mjs';
 import { handler } from '../setup/server.mjs';
 import { example, lantern } from './example.mjs';
 
@@ -181,4 +181,12 @@ test('launch.mjs: nothing is sent without a yes, and problems stop it', () => {
   r = go(d, 'build'); assert.equal(r.status, 1); assert.match(r.stderr, /collection first/);
   writeFileSync(join(d, 'collection.json'), '{}'); r = go(d, 'check'); assert.equal(r.status, 1); assert.match(r.stderr, /Fix this first/);
   assert.equal(go(d, 'nonsense').status, 2);
+});
+
+test('the Registry form link carries the app, whatever is in its name', () => {
+  const u = new URL(formLink({ name: 'Cats & Dogs #1', app: 'cats_dogs', version: '1.0.0', repo: 'https://github.com/me/cats-dogs' }));
+  assert.equal(u.pathname, '/jefdiesel/lez-program-registry/issues/new');
+  assert.equal(u.searchParams.get('title'), 'App: Cats & Dogs #1');
+  assert.equal(u.searchParams.get('module'), 'cats_dogs');
+  assert.equal(u.searchParams.get('release'), 'https://github.com/me/cats-dogs/releases/tag/v1.0.0');
 });
