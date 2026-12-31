@@ -367,9 +367,9 @@ async function storage() {
   if (mine) try { process.kill(Number(readFileSync(join(data, 'node.pid'), 'utf8'))); } catch { /* already gone */ }
   return 'the Logos Storage node couldn\'t join its network';
 }
-/// The Registry's own form, filled in. GitHub adds the label it needs only when a person sends it there.
+/// The Registry's own form, filled in as far as GitHub allows. GitHub adds the label it needs only when a person sends it there.
 export function formLink(s) {
-  const q = new URLSearchParams({ template: 'claim-app.yml', title: `App: ${s.name}`, kind: 'List my app (not published under a name yet)', module: s.app, repo: s.repo, release: `${s.repo}/releases/tag/v${s.version}` });
+  const q = new URLSearchParams({ template: 'claim-app.yml', title: `App: ${s.name}`, module: s.app, release: `${s.repo}/releases/tag/v${s.version}` });
   return `https://github.com/jefdiesel/lez-program-registry/issues/new?${q}`;
 }
 async function list() {
@@ -378,7 +378,7 @@ async function list() {
   if (!d.config || !s.repo) stop('Publish the app first: node launch.mjs publish');
   if (d.listed) return say(`${s.name} is on the Registry already. New versions reach people by themselves once they are published.`);
   const why = await storage();
-  if (why) return say(`You can't list it from here right now: ${why}.\n\nAsk the Registry to list it instead. Open this filled-in form, check it and press Submit:\n${formLink(s)}\n\nA person approves each request; they are read once a day. The app works without a listing.`);
+  if (why) return say(`You can't list it from here right now: ${why}.\n\nAsk the Registry to list it instead. Open this form:\n${formLink(s)}\n\nTwo things to fill in there:\n  What do you want?   List my app\n  Your repository     ${s.repo}\nThen press Create.\n\nA person approves each request; they are read once a day. The app works without a listing.`);
   const w = wallet(s.app);
   const account = await fund(w, COST.list, artOf(c));
   const env = { ...w.env, LEZREG_CONFIG_DIR: join(w.dir, 'lezreg'), LEZREG_STORAGE_API: STORAGE };
