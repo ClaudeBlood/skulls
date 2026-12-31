@@ -10,6 +10,8 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as C from '../lib/collection.mjs';
+import { decodePng, iconOf } from '../lib/icon.mjs';
+import { deflateSync } from 'node:zlib';
 import { hashes, pack, readTree, sha256, tar } from '../lib/lgx.mjs';
 import * as L from '../template/qml/logic.mjs';
 import { about, buildApp, formLink, readme, title } from '../launch.mjs';
@@ -101,6 +103,22 @@ test('the app: same bytes each time, both systems, every picture, its data', asy
   const data = await import(join(dir, 'data.mjs'));
   assert.equal(data.COLLECTION.description, 'Quotes " and \u2028 \\ stay.');
   assert.deepEqual(data.ITEMS[1].traits, [['Glass', 'Rose'], ['Night', 'Dusk'], ['Flame', 'Tall']]);
+});
+test('the icon is always a 256 x 256 PNG, whatever the art', () => {
+  const size = (b) => { const i = C.imageInfo(b); return [i.type, i.width, i.height].join(); };
+  for (const [w, h] of [[32, 32], [256, 256], [700, 300], [1, 9]]) assert.equal(size(iconOf(C.encodePng(w, h, Buffer.alloc(w * h * 4, 200)))), 'png,256,256');
+  // Pixel art stays sharp and keeps its colours; a tall picture is centred on nothing.
+  const two = decodePng(iconOf(C.encodePng(2, 1, Buffer.from([255, 0, 0, 255, 0, 0, 255, 255]))));
+  const at = (x, y) => [...two.rgba.subarray((y * 256 + x) * 4, (y * 256 + x) * 4 + 4)].join();
+  assert.equal(at(127, 128), '255,0,0,255'); assert.equal(at(128, 128), '0,0,255,255'); assert.equal(at(5, 5), '0,0,0,0');
+  // A palette picture, four colours, two bits a pixel.
+  const head = Buffer.from([0, 0, 0, 4, 0, 0, 0, 1, 2, 3, 0, 0, 0]);
+  const png = Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), C.pngChunk('IHDR', head), C.pngChunk('PLTE', Buffer.from([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12])),
+    C.pngChunk('tRNS', Buffer.from([255, 0])), C.pngChunk('IDAT', deflateSync(Buffer.from([0, 0b00011011]))), C.pngChunk('IEND', Buffer.alloc(0))]);
+  assert.equal([...decodePng(png).rgba].join(), '1,2,3,255,4,5,6,0,7,8,9,255,10,11,12,255');
+  assert.equal(iconOf(Buffer.from('not a picture, but long enough to look for a header in it')), null);
+  const app = buildApp(C.load(made('series')), { config: 'x' });
+  assert.equal(size(app.icon), 'png,256,256');
 });
 test('a long file name goes in the tar\'s prefix, or is refused', () => {
   assert.doesNotThrow(() => tar({ ['a'.repeat(90) + '/' + 'b'.repeat(90)]: Buffer.from('x') }));

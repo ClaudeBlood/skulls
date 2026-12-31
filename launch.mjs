@@ -18,6 +18,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as C from './lib/collection.mjs';
 import { NET, balance, collection } from './lib/chain.mjs';
+import { iconOf } from './lib/icon.mjs';
 import { pack, readTree, sha256 } from './lib/lgx.mjs';
 import { HOME, bin, hasStorage, help, install, payNew, run, wallet } from './lib/tools.mjs';
 
@@ -243,7 +244,7 @@ export function buildApp(c, d) {
   // JSON inside a script: these two characters end a line in older engines.
   const js = (v) => JSON.stringify(v, null, 1).replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
   tree['qml/data.mjs'] = Buffer.from(`// Made by launch.mjs from collection.json, traits.csv and launched.json.\nexport var COLLECTION = ${js({ name: s.name, description: about(s), by: s.by, type: s.type, copies: s.copies, config: d.config })}\nexport var ITEMS = ${js(items)}\n`);
-  const icon = c.icon || readFileSync(join(CODE, 'template', 'icon.png'));
+  const icon = (c.icon && iconOf(c.icon)) || readFileSync(join(CODE, 'template', 'icon.png'));
   tree['src/icons/icon.png'] = icon;
   const meta = metadata(s);
   tree['metadata.json'] = Buffer.from(JSON.stringify(meta, null, 2) + '\n');
