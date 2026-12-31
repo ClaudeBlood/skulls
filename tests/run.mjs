@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url';
 import * as C from '../lib/collection.mjs';
 import { hashes, pack, readTree, sha256, tar } from '../lib/lgx.mjs';
 import * as L from '../template/qml/logic.mjs';
-import { buildApp, formLink, readme } from '../launch.mjs';
+import { about, buildApp, formLink, readme, title } from '../launch.mjs';
 import { handler } from '../setup/server.mjs';
 import { example, lantern } from './example.mjs';
 
@@ -171,6 +171,15 @@ test('a published collection gets a README of its own', () => {
   assert.match(text, /^# Lanterns\n/); assert.match(text, /logos-repo\.json/); assert.match(text, /docs\/LAUNCHER\.md/);
   assert.match(readFileSync(join(ROOT, 'README.md'), 'utf8'), /^# /);
   assert.match(readme({ ...C.DEFAULTS, name: '<img src=x>', by: '[a](b)', copies: 1 }, 'x'), /^# \\<img src=x\\>/);
+});
+test('a sample says so, and what is on chain stays the same', () => {
+  const s = { name: 'Lamps', description: 'Small lights.', by: 'me', type: 'editions', copies: 5 };
+  assert.equal(title(s), 'Lamps');
+  assert.equal(about(s), 'Small lights.');
+  assert.equal(title({ ...s, sample: true }), 'Lamps (sample)');
+  assert.match(about({ ...s, sample: true }), /^A sample collection.* Small lights\.$/);
+  assert.match(readme({ ...s, sample: true }, 'x'), /^# Lamps \(sample\)\n\nA sample collection/);
+  assert.equal(C.frozen({ settings: s, items: [] }), C.frozen({ settings: { ...s, sample: true }, items: [] }));
 });
 test('launch.mjs: nothing is sent without a yes, and problems stop it', () => {
   const go = (d, ...a) => spawnSync(process.execPath, [join(ROOT, 'launch.mjs'), ...a], { env: { ...process.env, NFT_LAUNCHER_DIR: d, NFT_LAUNCHER_HOME: join(d, 'home') }, encoding: 'utf8' });

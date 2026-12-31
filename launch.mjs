@@ -225,10 +225,13 @@ async function create() {
 }
 
 // ── build ───────────────────────────────────────────────────────────────────
+// "sample": true says so wherever people meet the collection. The name and description on chain stay as they are.
+export const title = (s) => s.sample ? `${s.name} (sample)` : s.name;
+export const about = (s) => [s.sample ? 'A sample collection, made to show what NFT Launcher does.' : '', s.description].filter(Boolean).join(' ');
 const author = (s) => s.lns ? `lns:${s.lns}` : s.by;
 const metadata = (s) => ({
-  name: s.app, display_name: s.name, author: author(s), version: s.version, type: 'ui_qml', category: 'art',
-  description: s.description || `${s.name}: an NFT collection by ${s.by}`,
+  name: s.app, display_name: title(s), author: author(s), version: s.version, type: 'ui_qml', category: 'art',
+  description: about(s) || `${s.name}: an NFT collection by ${s.by}`,
   view: 'qml/Main.qml', icon: 'src/icons/icon.png', dependencies: [], optional_dependencies: ['logos_pioneers', 'logos_pioneers_core'],
   uses: [{ intent: 'lez.nft.mint' }],
 });
@@ -239,7 +242,7 @@ export function buildApp(c, d) {
   c.items.forEach((i, n) => { tree['qml/' + items[n].picture] = i.bytes; });
   // JSON inside a script: these two characters end a line in older engines.
   const js = (v) => JSON.stringify(v, null, 1).replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
-  tree['qml/data.mjs'] = Buffer.from(`// Made by launch.mjs from collection.json, traits.csv and launched.json.\nexport var COLLECTION = ${js({ name: s.name, description: s.description, by: s.by, type: s.type, copies: s.copies, config: d.config })}\nexport var ITEMS = ${js(items)}\n`);
+  tree['qml/data.mjs'] = Buffer.from(`// Made by launch.mjs from collection.json, traits.csv and launched.json.\nexport var COLLECTION = ${js({ name: s.name, description: about(s), by: s.by, type: s.type, copies: s.copies, config: d.config })}\nexport var ITEMS = ${js(items)}\n`);
   const icon = c.icon || readFileSync(join(CODE, 'template', 'icon.png'));
   tree['src/icons/icon.png'] = icon;
   const meta = metadata(s);
@@ -272,9 +275,9 @@ function repoOf(c, remote) {
 const TEMPLATE = 'jefdiesel/nft-launcher';
 const LAUNCHER = '# NFT Launcher for Logos';
 const plain = (t) => t.replace(/[\\`*_[\]<>#|!]/g, '\\$&');
-export const readme = (s, list) => `# ${plain(s.name)}
+export const readme = (s, list) => `# ${plain(title(s))}
 
-${s.description ? plain(s.description) + '\n\n' : ''}An NFT collection by ${plain(s.by)} for Logos Basecamp: ${s.type === 'series' ? `${num(s.copies)} pictures, one copy of each` : `${num(s.copies)} copies of one picture`}. Free to mint, on the LEZ testnet.
+${about(s) ? plain(about(s)) + '\n\n' : ''}An NFT collection by ${plain(s.by)} for Logos Basecamp: ${s.type === 'series' ? `${num(s.copies)} pictures, one copy of each` : `${num(s.copies)} copies of one picture`}. Free to mint, on the LEZ testnet.
 
 ## Install
 
@@ -316,7 +319,7 @@ async function publish() {
   rmSync(at('basecamp'), { recursive: true, force: true });
   mkdirSync(at('basecamp'));
   writeFileSync(at('basecamp', iconName), icon);
-  writeFileSync(at('basecamp', 'logos-repo.json'), JSON.stringify({ schemaVersion: 1, name: s.app.replace(/_/g, '-'), displayName: s.name, description: metadata(s).description, homepage: url, indexUrl: `${raw}/index.json`, trustedSigners: [] }, null, 2) + '\n');
+  writeFileSync(at('basecamp', 'logos-repo.json'), JSON.stringify({ schemaVersion: 1, name: s.app.replace(/_/g, '-'), displayName: title(s), description: metadata(s).description, homepage: url, indexUrl: `${raw}/index.json`, trustedSigners: [] }, null, 2) + '\n');
   writeFileSync(at('basecamp', 'index.json'), JSON.stringify([{ name: s.app, versions: [{
     releasedAt: new Date().toISOString().replace(/\.\d+Z$/, 'Z'), publisherRef: tag, url: link, urls: [link], size: bytes.length,
     sha256: sha256(bytes), rootHash: manifest.hashes.root, manifest, icon: { path: iconName, sha256: sha256(icon), size: icon.length },
@@ -340,7 +343,7 @@ async function publish() {
   if ((await run('gh', ['repo', 'view', repo])).code !== 0) await sh('gh', ['repo', 'create', repo, '--public', '--description', metadata(s).description.slice(0, 300)], 'GitHub couldn\'t make the repository');
   if (!remote) await sh('git', ['remote', 'add', 'origin', `${url}.git`], 'git');
   await sh('git', ['-c', 'credential.https://github.com.helper=', '-c', 'credential.https://github.com.helper=!gh auth git-credential', 'push', '-q', '-u', 'origin', 'main'], 'GitHub refused the push');
-  await sh('gh', ['release', 'create', tag, at('dist', file), at('dist', 'SHA256SUMS'), '-R', repo, '--target', 'main', '--title', `${s.name} ${s.version}`,
+  await sh('gh', ['release', 'create', tag, at('dist', file), at('dist', 'SHA256SUMS'), '-R', repo, '--target', 'main', '--title', `${title(s)} ${s.version}`,
     '--notes', `${metadata(s).description}\n\nInstall: in Basecamp open Package Manager → Manage Repositories and add\n${raw}/logos-repo.json`], 'GitHub couldn\'t make the release');
   say(`\nPublished: ${url}/releases/tag/${tag}\nPeople install it in Basecamp: Package Manager → Manage Repositories → add\n${raw}/logos-repo.json\nNext: node launch.mjs list`);
 }
@@ -374,7 +377,7 @@ async function storage() {
 }
 /// The Registry's own form, filled in as far as GitHub allows. GitHub adds the label it needs only when a person sends it there.
 export function formLink(s) {
-  const q = new URLSearchParams({ template: 'claim-app.yml', title: `App: ${s.name}`, module: s.app, release: `${s.repo}/releases/tag/v${s.version}` });
+  const q = new URLSearchParams({ template: 'claim-app.yml', title: `App: ${title(s)}`, module: s.app, release: `${s.repo}/releases/tag/v${s.version}` });
   return `https://github.com/jefdiesel/lez-program-registry/issues/new?${q}`;
 }
 async function list() {
