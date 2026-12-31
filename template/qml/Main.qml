@@ -32,7 +32,8 @@ Item {
                 var a = Logic.answerOf(reply)
                 var bytes = a && a.ok === true ? Logic.viewBytes(a.result, Logic.MINT_PROGRAM) : null
                 var found = bytes ? Logic.decodeMint(bytes) : null
-                if (found) root.minted = found.minted
+                // The count read can be a block behind a copy that was just claimed here.
+                if (found) root.minted = Math.max(found.minted, Math.max.apply(null, [0].concat(root.mine)))
             })
         } catch (e) { }
     }
@@ -52,6 +53,7 @@ Item {
             root.say(got.message, got.state === "landed" ? "good" : got.state === "no" || got.state === "taken" ? "bad" : "")
             if (got.state === "landed" && got.number > 0) {
                 root.mine = root.mine.concat([got.number])
+                if (root.minted >= 0 && root.minted < got.number) root.minted = got.number
                 if (root.series && got.number <= root.items.length) root.open = got.number - 1
             }
             root.readCount()
