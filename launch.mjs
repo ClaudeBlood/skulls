@@ -329,7 +329,12 @@ async function publish() {
     writeFileSync(at('docs', 'LAUNCHER.md'), readFileSync(at('README.md'), 'utf8').replace('](docs/', '](').replace('](AGENTS.md)', '](../AGENTS.md)'));
     writeFileSync(at('README.md'), readme(s, `${raw}/logos-repo.json`));
   }
-  await sh('git', ['add', '-A'], 'git');
+  // Only the collection's own files go public. Anything else in the folder stays here.
+  await sh('git', ['add', '-u'], 'git');
+  const own = ['collection.json', 'traits.csv', 'launched.json', 'metadata.json', 'README.md', 'docs/LAUNCHER.md', ...c.items.map((i) => `art/${i.file}`)].filter((f) => existsSync(at(f)));
+  await sh('git', ['add', '--', ...new Set(own), 'basecamp'], 'git');
+  const rest = (await run('git', ['ls-files', '--others', '--exclude-standard'], { cwd: DIR })).out.trim();
+  if (rest) say(`Not published, because they aren't part of the collection:\n${rest.split('\n').slice(0, 10).map((f) => `  ${f}`).join('\n')}\nTo include one, run "git add" on it and publish a new version.`);
   if ((await run('git', ['diff', '--cached', '--quiet'], { cwd: DIR })).code !== 0) await sh('git', ['commit', '-q', '-m', `${s.name} ${s.version}`], 'git couldn\'t save the files');
   await sh('git', ['branch', '-M', 'main'], 'git');
   if ((await run('gh', ['repo', 'view', repo])).code !== 0) await sh('gh', ['repo', 'create', repo, '--public', '--description', metadata(s).description.slice(0, 300)], 'GitHub couldn\'t make the repository');

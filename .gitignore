@@ -1,2 +1,10 @@
 dist/
 .DS_Store
+# Never public: memory dumps, logs, keys
+core
+core.*
+*.log
+.env*
+*.key
+*.pem
+.nft-launcher/

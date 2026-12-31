@@ -190,3 +190,24 @@ test('the Registry form link carries the app, whatever is in its name', () => {
   assert.equal(u.searchParams.get('module'), 'cats_dogs');
   assert.equal(u.searchParams.get('release'), 'https://github.com/me/cats-dogs/releases/tag/v1.0.0');
 });
+
+test('publish puts only the collection on GitHub, never stray files', () => {
+  const base = folder(), d = join(base, 'c'), git = (...a) => execFileSync('git', a, { cwd: d, encoding: 'utf8', env });
+  const env = { ...process.env, PATH: `${join(base, 'bin')}:${process.env.PATH}`, GIT_CONFIG_GLOBAL: join(base, 'gitconfig'), NFT_LAUNCHER_DIR: d, NFT_LAUNCHER_HOME: join(base, 'home') };
+  execFileSync('mkdir', ['-p', d, join(base, 'bin')]);
+  execFileSync('git', ['init', '-q', '--bare', join(base, 'remote.git')]);
+  writeFileSync(join(base, 'gitconfig'), `[user]\n name = t\n email = t@example.com\n[url "${join(base, 'remote.git')}"]\n insteadOf = https://github.com/tester/lanterns.git\n`);
+  writeFileSync(join(base, 'bin', 'gh'), '#!/bin/sh\ncase "$1 $2" in "api user") echo tester;; "release view"|"repo view") exit 1;; esac\nexit 0\n', { mode: 0o755 });
+  example(d, 'series', 3);
+  writeFileSync(join(d, 'collection.json'), JSON.stringify({ ...C.readSettings(d), app: 'lanterns' }));
+  git('init', '-q', '-b', 'main');
+  writeFileSync(join(d, '.gitignore'), 'dist/\n');
+  const c = C.load(d);
+  writeFileSync(join(d, 'launched.json'), JSON.stringify({ frozen: C.frozen(c), config: 'Jurd7NmEWAmia8jBYkJeL9mE3yJNHgKDiawSmThRvra' }));
+  for (const f of ['core.123', 'notes.txt', 'art/unused.psd']) writeFileSync(join(d, f), 'secret');
+  const r = spawnSync(process.execPath, [join(ROOT, 'launch.mjs'), 'publish', '--yes'], { env, encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr + r.stdout);
+  const sent = execFileSync('git', ['-C', join(base, 'remote.git'), 'ls-tree', '-r', '--name-only', 'main'], { encoding: 'utf8' }).trim().split('\n');
+  for (const f of ['core.123', 'notes.txt', 'art/unused.psd']) { assert.ok(!sent.includes(f), f); assert.match(r.stdout, new RegExp(f.replace('.', '\\.'))); }
+  for (const f of ['collection.json', 'traits.csv', 'launched.json', 'metadata.json', 'basecamp/index.json', ...c.items.map((i) => `art/${i.file}`)]) assert.ok(sent.includes(f), `${f} is missing`);
+});

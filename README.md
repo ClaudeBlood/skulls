@@ -49,7 +49,8 @@ Your app shows the collection, what is claimed, and each picture with its traits
 - **Limits:** 1,000 pictures in a series and 11,111 copies of an edition. Pictures up to 2048 pixels a side; 256 KB each in a series, 1 MB for an edition.
 - **Cost and time:** a 1 KB picture costs about 0.14 million test LEZ to store, a 50 KB one about 1.2 million. The testnet makes about one block a minute, so a dozen small pictures take about 15 minutes, a hundred about 40, and a thousand 4 to 5 hours. `check` shows both. The launch faucet pays for all of it, up to 100 pictures and 5 MB of art, once for each collection and once a day for each internet connection. For more, the launcher shows an address to send to.
 - **Your app isn't signed.** Basecamp tells people that nobody vouches for it when they first mint. Signing isn't part of the launcher yet.
-- **Your launch wallet** is in `~/.nft-launcher/wallets/`, never in this folder. It signs your Registry listing, so keep a copy of that folder somewhere safe.
+- **Your launch wallet** is in `~/.nft-launcher/wallets/`, never in this folder. If you list the app from your own computer, it signs that listing, so keep a copy of that folder somewhere safe.
+- **Only the collection goes on GitHub:** its settings, traits, pictures and the launcher. `publish` names any other file it finds and leaves it out.
 - **Listing** needs a Logos Storage node that others can reach, and on many computers it can't join its network yet. Then `list` gives you a link to the Registry's form and what to fill in. A person approves each request.
 - **What it downloads:** the wallet helper from Logos Pioneers, RISC Zero's prover, the Registry's `lezreg` and a Logos Storage node, each checked against a fixed SHA-256. The storage node starts when you list and keeps running, so others can read your listing.
 
