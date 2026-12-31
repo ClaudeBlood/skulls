@@ -216,6 +216,10 @@ test('publish puts only the collection on GitHub, never stray files', () => {
   for (const f of ['core.123', 'notes.txt', 'art/unused.psd']) writeFileSync(join(d, f), 'secret');
   const r = spawnSync(process.execPath, [join(ROOT, 'launch.mjs'), 'publish', '--yes'], { env, encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr + r.stdout);
+  // Basecamp shows nothing, without a word, when the index has another shape.
+  const index = JSON.parse(readFileSync(join(d, 'basecamp', 'index.json'), 'utf8'));
+  assert.equal(index.schemaVersion, 2); assert.equal(index.repositoryName, 'lanterns');
+  assert.equal(index.packages[0].name, 'lanterns'); assert.match(index.packages[0].versions[0].sha256, /^[0-9a-f]{64}$/);
   const sent = execFileSync('git', ['-C', join(base, 'remote.git'), 'ls-tree', '-r', '--name-only', 'main'], { encoding: 'utf8' }).trim().split('\n');
   for (const f of ['core.123', 'notes.txt', 'art/unused.psd']) { assert.ok(!sent.includes(f), f); assert.match(r.stdout, new RegExp(f.replace('.', '\\.'))); }
   for (const f of ['collection.json', 'traits.csv', 'launched.json', 'metadata.json', 'basecamp/index.json', ...c.items.map((i) => `art/${i.file}`)]) assert.ok(sent.includes(f), `${f} is missing`);
