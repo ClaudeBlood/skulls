@@ -54,7 +54,7 @@ function ready() {
 }
 
 // ── Cost: measured on the testnet, rounded up ───────────────────────────────
-export const COST = { file: 160_000n, byte: 23n, create: 3_000_000n, list: 4_000_000n, lane: 1_500_000n };
+export const COST = { file: 160_000n, byte: 23n, create: 3_000_000n, list: 3_000_000n, lane: 1_500_000n };
 /// A picture takes two blocks, about two minutes, so several wallets store them side by side.
 /// Paying a wallet takes a block too, so few pictures use few.
 export const lanesFor = (n) => n < 6 ? 1 : Math.min(8, Math.round(Math.sqrt(2 * n)));
@@ -402,7 +402,7 @@ async function list() {
   const { c, d } = ready();
   const s = c.settings;
   if (!d.config || !s.repo) stop('Publish the app first: node launch.mjs publish');
-  if (d.listed) return say(`${s.name} is on the Registry already. New versions reach people by themselves once they are published.`);
+  if (d.listed === s.version) return say(`${s.name} ${s.version} is on the Registry already.`);
   const w = wallet(s.app);
   const env = { ...w.env, LEZREG_CONFIG_DIR: join(w.dir, 'lezreg'), LEZREG_STORAGE_API: STORAGE };
   const lezreg = (args) => run(join(bin, 'lezreg'), ['--network', 'testnet', ...args], { env });
@@ -411,29 +411,41 @@ async function list() {
   const account = (await help(w, ['ensure-wallet', '--wallet-dir', w.env.LEE_WALLET_HOME_DIR])).public;
   // The chain says whether it is listed; the tool can give up before a slow block does.
   const onChain = async () => {
-    try { const r = await lezreg(['show', s.app, '--json']); return JSON.parse(r.out).entries.some((e) => e.entry.registrant === account); } catch { return false; }
+    try { const r = await lezreg(['show', s.app, '--json']); return JSON.parse(r.out).entries.find((e) => e.entry.registrant === account); } catch { return undefined; }
   };
+  const current = (e) => e && e.entry.version === s.version;
   const done = () => {
     d.listed = s.version; saveDone(d);
-    say(`${s.name} is on the Registry. It shows on https://registry.nameswallet.app/ within 15 minutes.`);
+    say(`${s.name} ${s.version} is on the Registry. It shows on https://registry.nameswallet.app/ within 15 minutes.`);
   };
-  if (await onChain()) return done();
+  const old = await onChain();
+  if (current(old)) return done();
   const why = await storage();
   if (why) return say(`You can't list it from here right now: ${why}.\n\nAsk the Registry to list it instead. Open this form:\n${formLink(s)}\n\nTwo things to fill in there:\n  What do you want?   List my app\n  Your repository     ${s.repo}\nThen press Create.\n\nA person approves each request; they are read once a day. The app works without a listing.`);
   await fund(w, COST.list, artOf(c));
-  const args = ['add', s.repo, '--module', s.app, '--publisher', `Public/${account}`, '--payer', `Public/${account}`, '--developer', s.by,
-    '--catalog', `https://raw.githubusercontent.com/${repoOf(c)}/main/basecamp/logos-repo.json`, '--lgx', await released(s), '--commit', await commitOf(s),
+  const commit = await commitOf(s);
+  let args = ['add', s.repo, '--module', s.app, '--publisher', `Public/${account}`, '--payer', `Public/${account}`, '--developer', s.by,
+    '--catalog', `https://raw.githubusercontent.com/${repoOf(c)}/main/basecamp/logos-repo.json`, '--lgx', await released(s), '--commit', commit,
     '--title', title(s), '--description', metadata(s).description, '--tag', 'nft', ...(s.sample ? ['--tag', 'sample'] : []),
     '--name', s.lns || '']; // Without --name the tool makes a name up.
+  if (old) {
+    // Listed before: the same entry gets the new version.
+    const made = await lezreg([...args, '--dry-run', '--json']);
+    if (made.code !== 0) stop(`The Registry's check refused it:\n${tail(made)}`);
+    const file = join(w.dir, 'listing.json');
+    writeFileSync(file, JSON.stringify(JSON.parse(made.out).descriptor));
+    args = ['update', '--entry', old.address, '--version', s.version, '--commit', commit, '--description', metadata(s).description, '--idl-cid', 'push', '--idl-file', file, '--payer', account];
+    say(`${s.name} is listed as ${old.entry.version}. This changes it to ${s.version}.`);
+  }
   const dry = await lezreg([...args, '--dry-run']);
-  const plan = /plan sha256\s+([0-9a-f]{64})/.exec(dry.out);
+  const plan = old ? [] : /plan sha256\s+([0-9a-f]{64})/.exec(dry.out);
   if (dry.code !== 0 || !plan) stop(`The Registry's check refused it:\n${tail(dry)}`);
   say(dry.out.split('\n').filter((l) => !/^dry-run/.test(l) && (s.lns || !/does not yet declare "author"/.test(l))).join('\n').trim());
-  await agree('\nList this app on the LEZ Program Registry?');
-  const sent = await lezreg([...args, '--yes', '--plan-sha256', plan[1]]);
+  await agree(old ? '\nUpdate it on the LEZ Program Registry?' : '\nList this app on the LEZ Program Registry?');
+  const sent = await lezreg([...args, '--yes', ...(old ? [] : ['--plan-sha256', plan[1]])]);
   if (sent.code === 0) say(sent.out.trim().split('\n').slice(-4).join('\n') + '\n');
   else say('Checking whether it arrived. This can take 5 minutes…');
-  for (let i = 0; i < 20; i++) { if (await onChain()) return done(); await pause(15); }
+  for (let i = 0; i < 20; i++) { if (current(await onChain())) return done(); await pause(15); }
   stop(sent.code === 0 ? 'It was sent but isn\'t on the Registry yet. Run this again in a few minutes.' : `It wasn't listed:\n${tail(sent)}`);
 }
 
@@ -444,7 +456,7 @@ function status() {
   line(d.config, d.config ? `Collection: ${d.config}` : `Collection: not made yet, ${Object.keys(d.uploads || {}).length} files stored`);
   line(existsSync(at('dist', `${s.app}-${s.version}.lgx`)), `App: ${s.app}-${s.version}.lgx`);
   line(s.repo && existsSync(at('basecamp', 'index.json')), `GitHub: ${s.repo || 'not published yet'}`);
-  line(d.listed, `Registry: ${d.listed ? 'listed' : 'not listed yet'}`);
+  line(d.listed === s.version, `Registry: ${d.listed ? `listed as ${d.listed}` : 'not listed yet'}`);
 }
 async function setup() { const m = await import('./setup/server.mjs'); await m.serve(DIR, join(CODE, 'launch.mjs')); }
 

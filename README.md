@@ -42,7 +42,7 @@ Your app shows the collection, what is claimed, and each picture with its traits
 ## Good to know
 
 - **Only a sample?** Add `"sample": true` to `collection.json` before `publish`: the app, its page and its listing then say so.
-- **Fixed for good:** the name, description, type, number of copies, pictures and traits can't change after `create`. To change the app itself, raise `version` in `collection.json`, then build and publish again.
+- **Fixed for good:** the name, description, type, number of copies, pictures and traits can't change after `create`. To change the app itself, raise `version` in `collection.json`, then build, publish and list again.
 - **Free and open to anyone.** Prices, allowlists and a limit for each wallet aren't possible yet. One person, or a bot, can claim many copies.
 - **Copies go out in order.** The first claim gets the first line of `traits.csv`, and everyone can see which picture is next.
 - **Where things are kept:** pictures are on chain. Traits are in the app and, for PNG pictures, also inside the picture on chain. The mint program itself has no field for traits.
