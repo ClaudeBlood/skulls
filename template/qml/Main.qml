@@ -1,0 +1,268 @@
+// An NFT collection. Made with nft-launcher: the words, pictures and traits are in data.mjs.
+// Logos Pioneers does the minting: this app asks it, holds no keys and sends nothing itself.
+import QtQuick
+import "logic.mjs" as Logic
+import "data.mjs" as Data
+
+Item {
+    id: root
+    objectName: "nftCollection"
+    readonly property var collection: Data.COLLECTION
+    readonly property var items: Data.ITEMS
+    readonly property bool series: collection.type === "series"
+    property int minted: -1             // -1: not known
+    property bool asking: false
+    property string note: ""
+    property string noteKind: ""        // good, bad or ""
+    property bool pioneersMissing: false
+    property var mine: []               // numbers claimed since the app opened
+    property int open: -1               // the item shown large
+    readonly property bool soldOut: minted >= 0 && minted >= collection.copies
+    readonly property int edge: width < 620 ? 18 : 40
+    readonly property var bridge: typeof logos !== "undefined" ? logos : null
+
+    CollectionLook { id: skin }
+    Rectangle { anchors.fill: parent; color: skin.slate }
+
+    function readCount() {
+        if (!bridge || !bridge.callModuleAsync) return
+        var params = JSON.stringify([{ account_id: collection.config, program_account_id: Logic.MINT_PROGRAM }])
+        try {
+            bridge.callModuleAsync("logos_pioneers_core", "read", ["getAccountView", params], function (reply) {
+                var a = Logic.answerOf(reply)
+                var bytes = a && a.ok === true ? Logic.viewBytes(a.result, Logic.MINT_PROGRAM) : null
+                var found = bytes ? Logic.decodeMint(bytes) : null
+                if (found) root.minted = found.minted
+            })
+        } catch (e) { }
+    }
+    function mint() {
+        if (asking || soldOut) return
+        if (!bridge || !bridge.request) { pioneersMissing = true; return }
+        asking = true
+        pioneersMissing = false
+        say("Finish it in Logos Pioneers. The made-up words you see there only tell your claim apart from others.", "")
+        var done = false
+        function answered(a, b, c) {
+            if (done) return
+            done = true
+            root.asking = false
+            var got = Logic.mintAnswer(a, b, c)
+            root.pioneersMissing = got.state === "missing"
+            root.say(got.message, got.state === "landed" ? "good" : got.state === "no" || got.state === "taken" ? "bad" : "")
+            if (got.state === "landed" && got.number > 0) {
+                root.mine = root.mine.concat([got.number])
+                if (root.series && got.number <= root.items.length) root.open = got.number - 1
+            }
+            root.readCount()
+        }
+        try {
+            bridge.request(Logic.MINT_INTENT, { version: "1", config: collection.config, prompt: Logic.claimText(collection.name, Math.random) }, answered)
+        } catch (e) { answered(false, null, "unavailable") }
+    }
+    function say(text, kind) { note = text; noteKind = kind }
+    function step(by) { if (open >= 0) open = (open + by + items.length) % items.length }
+
+    Component.onCompleted: readCount()
+    Timer { interval: 60000; running: root.visible; repeat: true; onTriggered: root.readCount() }
+
+    // The words, the button and the count: over the grid, or beside the one picture.
+    component Head: Column {
+        spacing: 14
+        Text { width: parent.width; textFormat: Text.PlainText; text: root.collection.name; color: skin.ink; font.family: skin.sans; font.pixelSize: skin.px(30); font.weight: Font.DemiBold; wrapMode: Text.Wrap }
+        Text { width: parent.width; textFormat: Text.PlainText; text: "By " + root.collection.by; color: skin.dim; font.family: skin.sans; font.pixelSize: skin.px(16); wrapMode: Text.Wrap }
+        Text { visible: root.collection.description !== ""; width: Math.min(parent.width, skin.px(680)); textFormat: Text.PlainText; text: root.collection.description; color: skin.ink; font.family: skin.sans; font.pixelSize: skin.px(17); lineHeight: 1.25; wrapMode: Text.Wrap }
+        Flow {
+            width: parent.width
+            spacing: 16
+            CollectionButton {
+                objectName: "mintButton"
+                look: skin
+                strong: true
+                live: !root.asking && !root.soldOut
+                label: root.soldOut ? "All claimed" : root.asking ? "Waiting for Logos Pioneers…" : root.mine.length > 0 ? "Mint another" : "Mint for free"
+                onChosen: root.mint()
+            }
+            Text {
+                height: skin.px(42); verticalAlignment: Text.AlignVCenter
+                textFormat: Text.PlainText
+                text: root.minted < 0 ? Logic.formatNumber(root.collection.copies) + (root.collection.copies === 1 ? " copy" : " copies")
+                                      : Logic.formatNumber(root.minted) + " of " + Logic.formatNumber(root.collection.copies) + " claimed"
+                color: skin.dim; font.family: skin.sans; font.pixelSize: skin.px(16)
+            }
+        }
+        Text {
+            objectName: "note"
+            visible: root.note !== ""
+            width: Math.min(parent.width, skin.px(680))
+            textFormat: Text.PlainText
+            text: root.note
+            color: root.noteKind === "good" ? skin.good : root.noteKind === "bad" ? skin.alarm : skin.ink
+            font.family: skin.sans; font.pixelSize: skin.px(16); wrapMode: Text.Wrap
+        }
+        Text {
+            visible: root.pioneersMissing
+            width: Math.min(parent.width, skin.px(680))
+            textFormat: Text.PlainText
+            text: "Minting needs the Logos Pioneers app. In Basecamp open Package Manager, then Manage Repositories, add the address below, and install Logos Pioneers from Applications."
+            color: skin.ink; font.family: skin.sans; font.pixelSize: skin.px(16); lineHeight: 1.2; wrapMode: Text.Wrap
+        }
+        TextEdit {
+            visible: root.pioneersMissing
+            width: Math.min(parent.width, skin.px(680))
+            readOnly: true; selectByMouse: true
+            textFormat: TextEdit.PlainText
+            text: Logic.PIONEERS_LIST
+            color: skin.ink; selectionColor: skin.brass; selectedTextColor: skin.slate
+            font.family: skin.sans; font.pixelSize: skin.px(15); wrapMode: TextEdit.WrapAnywhere
+        }
+        Text {
+            width: Math.min(parent.width, skin.px(680))
+            textFormat: Text.PlainText
+            text: "You pay only the network fee, in test LEZ. This is the LEZ testnet."
+            color: skin.dim; font.family: skin.sans; font.pixelSize: skin.px(14); wrapMode: Text.Wrap
+        }
+    }
+    component Traits: Column {
+        id: traits
+        property var item: null
+        spacing: 0
+        Repeater {
+            model: traits.item ? Logic.traitRows(traits.item, root.items) : []
+            Column {
+                width: traits.width
+                spacing: 2
+                topPadding: 10; bottomPadding: 10
+                Text { width: parent.width; textFormat: Text.PlainText; text: modelData.name; color: skin.dim; font.family: skin.sans; font.pixelSize: skin.px(14); wrapMode: Text.Wrap }
+                Item {
+                    width: parent.width; height: Math.max(value.height, share.height)
+                    Text { id: value; width: parent.width - share.width - 12; textFormat: Text.PlainText; text: modelData.value; color: skin.ink; font.family: skin.sans; font.pixelSize: skin.px(17); font.weight: Font.Medium; wrapMode: Text.Wrap }
+                    Text { id: share; anchors.right: parent.right; textFormat: Text.PlainText; text: modelData.share; color: skin.dim; font.family: skin.sans; font.pixelSize: skin.px(14) }
+                }
+                Rectangle { width: parent.width; height: 1; color: skin.line }
+            }
+        }
+    }
+
+    // ── A series: the grid ──────────────────────────────────────────────
+    GridView {
+        id: grid
+        objectName: "grid"
+        visible: root.series && root.open < 0
+        anchors.fill: parent
+        anchors.leftMargin: root.edge; anchors.rightMargin: root.edge - gap
+        clip: true
+        boundsBehavior: Flickable.StopAtBounds
+        readonly property int gap: 14
+        readonly property int across: Math.max(2, Math.floor(width / skin.px(190)))
+        cellWidth: Math.floor(width / across)
+        cellHeight: cellWidth - gap + skin.px(54)
+        cacheBuffer: 400
+        model: root.items.length
+        header: Column {
+            width: grid.width - grid.gap
+            topPadding: root.edge; bottomPadding: 26
+            // A message makes the top taller: stay at the top if that is where the person is.
+            property real was: height
+            onHeightChanged: {
+                if (grid.contentY <= -was + 2) Qt.callLater(grid.positionViewAtBeginning)
+                was = height
+            }
+            Head { width: parent.width }
+        }
+        footer: Item { width: 1; height: root.edge }
+        delegate: Item {
+            id: cell
+            required property int index
+            readonly property var it: root.items[index]
+            readonly property bool claimed: root.minted > index
+            readonly property bool yours: root.mine.indexOf(index + 1) >= 0
+            width: grid.cellWidth - grid.gap
+            height: grid.cellHeight
+            activeFocusOnTab: true
+            Accessible.role: Accessible.Button
+            Accessible.name: it.name
+            Keys.onReturnPressed: root.open = index
+            Keys.onSpacePressed: root.open = index
+            onActiveFocusChanged: if (activeFocus) grid.positionViewAtIndex(index, GridView.Contain)
+            Rectangle {
+                id: frame
+                width: parent.width; height: width
+                radius: 6
+                color: skin.raised
+                border.width: cell.activeFocus ? 2 : cellArea.containsMouse ? 1 : 0
+                border.color: cell.activeFocus ? skin.brass : skin.dim
+                CollectionPicture { anchors.fill: parent; anchors.margins: 6; look: skin; item: cell.it; most: 480 }
+            }
+            Text { id: cellName; anchors.top: frame.bottom; anchors.topMargin: 7; width: parent.width; textFormat: Text.PlainText; text: cell.it.name; elide: Text.ElideRight; color: skin.ink; font.family: skin.sans; font.pixelSize: skin.px(15); font.weight: Font.Medium }
+            Text { anchors.top: cellName.bottom; width: parent.width; textFormat: Text.PlainText; text: cell.yours ? "Yours" : root.minted < 0 ? "#" + (cell.index + 1) : cell.claimed ? "Claimed" : "Not claimed"; color: cell.yours ? skin.good : skin.dim; font.family: skin.sans; font.pixelSize: skin.px(14) }
+            MouseArea { id: cellArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.open = cell.index }
+        }
+    }
+
+    // ── One item of a series, or the one picture of an edition ──────────
+    Flickable {
+        id: page
+        objectName: "page"
+        visible: !root.series || root.open >= 0
+        anchors.fill: parent
+        contentHeight: sheet.height + root.edge * 2
+        clip: true
+        boundsBehavior: Flickable.StopAtBounds
+        readonly property var it: root.series ? (root.open >= 0 ? root.items[root.open] : null) : (root.items.length ? root.items[0] : null)
+        readonly property bool wide: width >= 820
+        onItChanged: contentY = 0
+        Item {
+            id: sheet
+            x: root.edge; y: root.edge
+            width: page.width - root.edge * 2
+            height: Math.max(large.y + large.height, side.y + side.height)
+            Flow {
+                id: nav
+                visible: root.series
+                width: parent.width
+                height: visible ? implicitHeight : 0
+                spacing: 10
+                CollectionButton { objectName: "backButton"; look: skin; label: "‹  All pictures"; onChosen: root.open = -1 }
+                CollectionButton { look: skin; label: "Previous"; live: root.items.length > 1; onChosen: root.step(-1) }
+                CollectionButton { look: skin; label: "Next"; live: root.items.length > 1; onChosen: root.step(1) }
+            }
+            Rectangle {
+                id: large
+                y: nav.height + (nav.visible ? 20 : 0)
+                width: page.wide ? Math.min(Math.floor(parent.width * 0.55), 640) : Math.min(parent.width, 560)
+                height: width
+                radius: 6
+                color: skin.raised
+                CollectionPicture { anchors.fill: parent; anchors.margins: 10; look: skin; item: page.it }
+            }
+            Column {
+                id: side
+                x: page.wide ? large.width + 36 : 0
+                y: page.wide ? large.y : large.y + large.height + 24
+                width: Math.min(sheet.width - x, skin.px(560))
+                spacing: 18
+                Head { visible: !root.series; width: parent.width }
+                Column {
+                    visible: root.series
+                    width: parent.width
+                    spacing: 8
+                    Text { width: parent.width; textFormat: Text.PlainText; text: page.it ? page.it.name : ""; color: skin.ink; font.family: skin.sans; font.pixelSize: skin.px(28); font.weight: Font.DemiBold; wrapMode: Text.Wrap }
+                    Text {
+                        width: parent.width
+                        readonly property bool yours: root.mine.indexOf(root.open + 1) >= 0
+                        textFormat: Text.PlainText
+                        text: "Number " + (root.open + 1) + " of " + Logic.formatNumber(root.items.length) + (yours ? ". It’s yours, in Logos Pioneers under Collections." : root.minted < 0 ? "" : root.minted > root.open ? ". Claimed." : root.minted === root.open ? ". Next to be claimed." : ". Not claimed yet.")
+                        color: yours ? skin.good : skin.dim
+                        font.family: skin.sans; font.pixelSize: skin.px(16); wrapMode: Text.Wrap
+                    }
+                }
+                Traits { width: parent.width; item: page.it }
+            }
+        }
+    }
+    Keys.onEscapePressed: open = -1
+    Keys.onLeftPressed: step(-1)
+    Keys.onRightPressed: step(1)
+    focus: true
+}

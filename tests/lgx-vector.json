@@ -1,0 +1,14 @@
+{
+ "assets": {
+  "b.txt": "two",
+  "a/c.txt": "three",
+  "a.txt": "one"
+ },
+ "hashes": {
+  "variants/darwin-arm64": "e20a9323b11e014f1023b6d39305e5c32fbbbbf4d9a9f0721f93fd6d5daf898f",
+  "variants/linux-amd64": "e20a9323b11e014f1023b6d39305e5c32fbbbbf4d9a9f0721f93fd6d5daf898f",
+  "assets": "2590bff5bd4fa12cdc294246ba8b8a01ecea226a560a26df25e8ddf266b7a834",
+  "variants": "94defc99d069dc839aca52a99e6a7eda37ba914cfd73da161606c3d4efef1d77",
+  "root": "30ce5aa48b436021d89cd8b2286e41efe32e989ec6f11bb6ff4b40d59a660321"
+ }
+}

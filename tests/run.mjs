@@ -1,0 +1,184 @@
+#!/usr/bin/env node
+// SPDX-License-Identifier: MIT OR Apache-2.0
+// node tests/run.mjs    No packages, no network, nothing sent.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import * as C from '../lib/collection.mjs';
+import { hashes, pack, readTree, sha256, tar } from '../lib/lgx.mjs';
+import * as L from '../template/qml/logic.mjs';
+import { buildApp, readme } from '../launch.mjs';
+import { handler } from '../setup/server.mjs';
+import { example, lantern } from './example.mjs';
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+const tmp = [];
+const folder = () => { const d = mkdtempSync(join(tmpdir(), 'nftl-')); tmp.push(d); return d; };
+test.after(() => tmp.forEach((d) => rmSync(d, { recursive: true, force: true })));
+const made = (type, count, extra) => { const d = folder(); example(d, type, count, extra); return d; };
+
+test('a series and editions load', () => {
+  const s = C.load(made('series'));
+  assert.deepEqual(s.problems, []);
+  assert.equal(s.settings.copies, 12);
+  assert.deepEqual(s.items[0].traits, { Glass: 'Amber', Night: 'Dusk', Flame: 'Low' });
+  assert.equal(s.items[4].name, 'Lanterns #5');
+  const e = C.load(made('editions'));
+  assert.deepEqual(e.problems, []);
+  assert.equal(e.settings.copies, 25);
+  assert.equal(e.items[0].name, 'Lanterns');
+});
+test('what can\'t be launched is refused in words', () => {
+  const refuses = (extra, type, words) => assert.match(C.load(made(type || 'series', undefined, extra)).problems.join('\n'), words);
+  refuses({ visibility: 'private' }, '', /later version/);
+  refuses({ price: 5 }, '', /isn't possible yet/);
+  refuses({ allowlist: ['x'] }, '', /isn't possible yet/);
+  refuses({ name: '' }, '', /a name/);
+  refuses({ name: 'x'.repeat(65) }, '', /a name/);
+  refuses({ name: 'a\nb' }, '', /hidden character/);
+  refuses({ app: 'Bad-Name' }, '', /app/);
+  refuses({ app: 'class' }, '', /app/);
+  refuses({ copies: 0 }, 'editions', /copies/);
+  refuses({ copies: 11112 }, 'editions', /copies/);
+  refuses({ copies: '5' }, 'editions', /copies/);
+  refuses({ repo: 'https://evil.example/x/y' }, '', /GitHub/);
+  const d = made('series');
+  writeFileSync(join(d, 'art', 'lantern-3.png'), 'not a picture');
+  assert.match(C.load(d).problems.join(), /lantern-3\.png isn't/);
+  writeFileSync(join(d, 'traits.csv'), 'file,name\n../collection.json,x\nlantern-1.png,a\nlantern-1.png,b\n');
+  const p = C.load(d).problems.join('\n');
+  assert.match(p, /there is no picture/); assert.match(p, /listed twice/);
+  assert.match(C.load(made('editions', 2)).problems.join(), /exactly one picture/);
+});
+test('traits.csv keeps commas, quotes and other scripts', () => {
+  const rows = [['file', 'name', 'A'], ['a.png', 'x, "y"', 'été'], ['b.png', '', '']];
+  assert.deepEqual(C.parseCsv(C.toCsv(rows)), rows);
+  assert.deepEqual(C.parseCsv('\uFEFFfile,name\r\na.png,b\r\n'), [['file', 'name'], ['a.png', 'b']]);
+  assert.throws(() => C.parseCsv('a,"b'));
+});
+test('traits are written inside the PNG, which stays a good PNG', () => {
+  const png = lantern(3).png, info = { name: 'Été', traits: { Glass: 'Ice' } }, out = C.pngWithTraits(png, info);
+  assert.deepEqual(C.traitsInPng(out), info);
+  assert.equal(C.traitsInPng(png), null);
+  assert.deepEqual(C.imageInfo(out), { type: 'png', width: 32, height: 32 });
+  let at = 8; const kinds = [];
+  while (at < out.length) { const n = out.readUInt32BE(at); assert.equal(C.crc32(out.subarray(at + 4, at + 8 + n)), out.readUInt32BE(at + 8 + n)); kinds.push(out.toString('latin1', at + 4, at + 8)); at += 12 + n; }
+  assert.deepEqual(kinds, ['IHDR', 'iTXt', 'IDAT', 'IEND']);
+});
+test('a change after create is noticed', () => {
+  const d = made('series'), before = C.frozen(C.load(d));
+  assert.equal(C.frozen(C.load(d)), before);
+  const rows = C.readRows(d); rows[1][2] = 'Other';
+  C.writeSettings(d, C.readSettings(d), rows);
+  assert.notEqual(C.frozen(C.load(d)), before);
+  C.writeSettings(d, { ...C.readSettings(d), version: '1.0.1' }, (rows[1][2] = 'Amber', rows));
+  assert.equal(C.frozen(C.load(d)), before);
+});
+
+test('the package hashes have not changed', () => {
+  // Values this packer gave on the day it rebuilt a released package (Zombies 0.4.1) with every
+  // hash and the manifest identical. They guard against a change; they are not Logos's own output.
+  const v = JSON.parse(readFileSync(join(ROOT, 'tests', 'lgx-vector.json')));
+  assert.deepEqual(hashes(Object.fromEntries(Object.entries(v.assets).map(([p, b]) => [p, Buffer.from(b)])), { 'darwin-arm64': { 'qml/a.qml': Buffer.from('a') }, 'linux-amd64': { 'qml/a.qml': Buffer.from('a') } }), v.hashes);
+});
+const app = (d) => buildApp(C.load(d), { config: '8BarYWtk4qp7bnenJspmy6vKbXTeNaf5PFpRuFQArvx8' });
+test('the app: same bytes each time, both systems, every picture, its data', async () => {
+  const d = made('series', 3, { description: 'Quotes " and \u2028 \\ stay.' }), a = app(d);
+  assert.equal(sha256(a.bytes), sha256(app(d).bytes));
+  assert.equal(a.manifest.hashes['variants/darwin-arm64'], a.manifest.hashes['variants/linux-amd64']);
+  const dir = folder();
+  writeFileSync(join(dir, 'a.lgx'), a.bytes);
+  execFileSync('tar', ['xzf', 'a.lgx'], { cwd: dir });
+  const tree = readTree(join(dir, 'variants', 'linux-amd64'));
+  assert.equal(Object.keys(tree).filter((f) => f.startsWith('qml/art/')).length, 3);
+  assert.equal(JSON.parse(tree['metadata.json']).name, 'lanterns_example');
+  writeFileSync(join(dir, 'data.mjs'), tree['qml/data.mjs']);
+  const data = await import(join(dir, 'data.mjs'));
+  assert.equal(data.COLLECTION.description, 'Quotes " and \u2028 \\ stay.');
+  assert.deepEqual(data.ITEMS[1].traits, [['Glass', 'Rose'], ['Night', 'Dusk'], ['Flame', 'Tall']]);
+});
+test('a long file name goes in the tar\'s prefix, or is refused', () => {
+  assert.doesNotThrow(() => tar({ ['a'.repeat(90) + '/' + 'b'.repeat(90)]: Buffer.from('x') }));
+  assert.throws(() => tar({ ['a'.repeat(200)]: Buffer.from('x') }));
+});
+
+test('the collection account is read as it is on chain', () => {
+  const raw = [...Buffer.from(readFileSync(join(ROOT, 'tests', 'zombies-config.hex'), 'utf8').trim(), 'hex')];
+  const got = L.decodeMint(raw);
+  assert.equal(got.name, 'Zombies'); assert.equal(got.copies, 10000);
+  assert.equal(got.uri, 'cid://zz3MgqSM4z6K4Zy4bhjTiBm2LRTYtN77KeSBaZQrayhEprfS29we1');
+  assert.ok(got.minted >= 2555 && got.free && got.open);
+  for (const n of [0, 1, 150, 199, 210]) assert.equal(L.decodeMint(raw.slice(0, n)), null);
+  assert.equal(L.decodeMint([1, ...raw.slice(1)]), null);
+});
+test('every claim has words of its own that the mint program takes', () => {
+  const words = (p) => p.toLowerCase().replace(/3d/g, 'threed').replace(/['’]/g, '').replace(/[^a-z]+/g, ' ').trim();
+  const seen = new Set();
+  for (let i = 0; i < 2000; i++) {
+    const p = L.claimText('Été Nº 9 '.repeat(20), Math.random);
+    assert.match(p, /^[\x20-\x7e]{1,120}$/); seen.add(words(p));
+  }
+  assert.equal(seen.size, 2000);
+  assert.match(L.claimText('夜', Math.random), /^claim [a-z]{8} [a-z]{8}$/);
+});
+test('what Logos Pioneers answers becomes a state', () => {
+  const st = (a, b, c) => L.mintAnswer(a, b, c).state;
+  assert.deepEqual(L.mintAnswer({ ok: true, data: { state: 'landed', number: 7 } }), { state: 'landed', number: 7, message: 'It’s yours: number 7.' });
+  assert.equal(st({ ok: true, data: '{"state":"working"}' }), 'working');
+  assert.equal(st({ ok: false, data: { state: 'cancelled' } }), 'cancelled');
+  assert.equal(st({ ok: false, data: { state: 'taken' } }), 'taken');
+  assert.equal(st({ ok: false, error: 'unavailable' }), 'missing');
+  assert.equal(st({ ok: false, error: 'timeout' }), 'working');
+  assert.equal(st(false, null, 'cancelled'), 'cancelled');
+  assert.equal(st(undefined), 'no');
+});
+test('the app\'s code runs in Basecamp\'s Qt 6.9', () => {
+  const dir = join(ROOT, 'template', 'qml');
+  for (const f of readdirSync(dir)) {
+    const code = readFileSync(join(dir, f), 'utf8').replace(/\/\/.*$/gm, '').replace(/"(?:[^"\\\n]|\\.)*"/g, '""');
+    for (const [rule, name] of [[/\?\./, '?.'], [/\?\?/, '??'], [/=>/, '=>'], [/\.\.\./, '...'], [/\basync\b|\bawait\b|\byield\b|\bBigInt\b|\b\d+n\b/, 'async, generators or BigInt'], [/\.sort\(/, 'sort'], [/\bdelete\b/, 'delete']]) assert.ok(!rule.test(code), `${f} uses ${name}`);
+  }
+});
+
+test('the setup page only answers its own address and key', async () => {
+  const d = made('series', 2), key = 'k'.repeat(36);
+  const server = createServer(handler(d, join(ROOT, 'launch.mjs'), key));
+  await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const ask = (path, opt = {}) => fetch(base + path, { ...opt, headers: { 'x-key': key, ...opt.headers } });
+  try {
+    assert.equal((await fetch(base + '/state')).status, 403);
+    assert.equal((await fetch(base + '/state?key=' + key, { method: 'PUT', body: '{}' })).status, 403);
+    assert.equal((await fetch(`http://localhost:${server.address().port}/state?key=${key}`)).status, 403);
+    assert.match(await (await fetch(base + '/?key=' + key)).text(), /Launch an NFT collection/);
+    for (const bad of ['..%2Fcollection.json', '%2e%2e%2fx.png', '.x.png', 'x.svg']) assert.equal((await ask('/art/' + bad, { method: 'PUT', body: lantern(1).png })).status, 400);
+    assert.equal((await ask('/art/x.png', { method: 'PUT', body: '<svg>' })).status, 400);
+    const st = await (await ask('/art/new.png', { method: 'PUT', body: lantern(5).png })).json();
+    assert.ok(st.files.includes('new.png'));
+    assert.equal((await ask('/run/setup', { method: 'POST' })).status, 404);
+    assert.match(await (await ask('/run/check', { method: 'POST' })).text(), /A series: 3 pictures[\s\S]*\[done\]/);
+    writeFileSync(join(d, 'launched.json'), '{"frozen":"x"}');
+    assert.equal((await ask('/art/new.png', { method: 'DELETE' })).status, 409);
+  } finally { server.close(); }
+});
+test('a published collection gets a README of its own', () => {
+  const text = readme(C.load(made('series')).settings, 'https://raw.githubusercontent.com/a/b/main/basecamp/logos-repo.json');
+  assert.match(text, /^# Lanterns\n/); assert.match(text, /logos-repo\.json/); assert.match(text, /docs\/LAUNCHER\.md/);
+  assert.match(readFileSync(join(ROOT, 'README.md'), 'utf8'), /^# /);
+  assert.match(readme({ ...C.DEFAULTS, name: '<img src=x>', by: '[a](b)', copies: 1 }, 'x'), /^# \\<img src=x\\>/);
+});
+test('launch.mjs: nothing is sent without a yes, and problems stop it', () => {
+  const go = (d, ...a) => spawnSync(process.execPath, [join(ROOT, 'launch.mjs'), ...a], { env: { ...process.env, NFT_LAUNCHER_DIR: d, NFT_LAUNCHER_HOME: join(d, 'home') }, encoding: 'utf8' });
+  const d = made('series', 2);
+  let r = go(d, 'create');
+  assert.equal(r.status, 1); assert.match(r.stderr, /--yes/);
+  assert.ok(!readdirSync(d).includes('launched.json') && !readdirSync(d).includes('home'));
+  r = go(d, 'build'); assert.equal(r.status, 1); assert.match(r.stderr, /collection first/);
+  writeFileSync(join(d, 'collection.json'), '{}'); r = go(d, 'check'); assert.equal(r.status, 1); assert.match(r.stderr, /Fix this first/);
+  assert.equal(go(d, 'nonsense').status, 2);
+});

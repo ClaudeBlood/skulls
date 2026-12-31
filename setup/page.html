@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NFT Launcher</title>
+<style>
+:root{--bg:#f6f4ef;--card:#fff;--ink:#1d1b18;--dim:#625c53;--line:#d8d2c6;--go:#f0b429;--go-ink:#1d1b18;--bad:#a3271b;--good:#1f6b3a;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#161513;--card:#201e1b;--ink:#f1ede5;--dim:#aaa294;--line:#3a3631;--go:#f0b429;--bad:#ff9384;--good:#84d3a0;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 "Avenir Next",Avenir,"Segoe UI",system-ui,sans-serif}
+main{max-width:1040px;padding:40px 32px 96px}
+h1{font-size:32px;line-height:1.2;margin:0 0 6px}
+h2{font-size:22px;margin:48px 0 14px;padding-top:28px;border-top:1px solid var(--line)}
+p{margin:0 0 14px;max-width:68ch}.dim{color:var(--dim)}
+label,legend{display:block;font-weight:600;margin:0 0 6px;padding:0}
+small{display:block;color:var(--dim);font-size:15px;margin-top:5px;font-weight:400}
+input,textarea{width:100%;font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:9px 12px}
+:is(input,textarea,button,a):focus-visible{outline:3px solid var(--go);outline-offset:2px}
+.fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:22px;max-width:760px}
+.fields .all{grid-column:1/-1}
+fieldset{border:0;margin:0 0 22px;padding:0;max-width:760px}
+.pick{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:12px}
+.pick label{display:flex;gap:12px;border:1px solid var(--line);border-radius:6px;background:var(--card);padding:14px;margin:0;cursor:pointer}
+.pick input{width:20px;height:20px;margin:3px 0 0;flex:none;accent-color:var(--go)}
+.pick label:has(:checked){border-color:var(--go);box-shadow:inset 0 0 0 1px var(--go)}
+.pick label:has(:disabled){cursor:default;color:var(--dim)}
+button,.button{font:inherit;font-weight:600;border:1px solid var(--line);border-radius:6px;background:transparent;color:var(--ink);padding:9px 16px;cursor:pointer}
+button:hover:enabled{background:var(--card)}button:disabled{opacity:.55;cursor:default}
+button.go{background:var(--go);border-color:var(--go);color:var(--go-ink)}button.go:hover:enabled{background:var(--go);filter:brightness(1.06)}
+#drop{border:2px dashed var(--line);border-radius:6px;padding:26px;max-width:760px;margin-bottom:18px}
+#drop.over{border-color:var(--go);background:var(--card)}
+.row{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.scroll{overflow:auto;max-height:70vh;border:1px solid var(--line);border-radius:6px;background:var(--card)}
+table{border-collapse:collapse;min-width:100%}
+th,td{text-align:left;padding:7px 9px;border-bottom:1px solid var(--line);vertical-align:middle;font-size:16px}
+th{position:sticky;top:0;background:var(--card);z-index:1;white-space:nowrap}
+td img{width:52px;height:52px;object-fit:contain;display:block}
+td input,th input{min-width:130px;padding:6px 9px}
+.x{padding:4px 10px}
+#problems{color:var(--bad);max-width:76ch}#problems ul{margin:0;padding-left:22px}
+ol.steps{list-style:none;margin:0;padding:0;max-width:860px}
+ol.steps li{display:grid;grid-template-columns:1fr auto;gap:4px 20px;align-items:center;padding:16px 0;border-bottom:1px solid var(--line)}
+ol.steps b{display:block}ol.steps .state{color:var(--good);font-weight:600}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:16px;max-width:860px;font:15px/1.5 ui-monospace,Menlo,monospace;max-height:420px;overflow:auto}
+#saved{position:fixed;right:20px;bottom:16px;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:7px 14px;color:var(--ink)}#saved:empty{display:none}
+@media(max-width:560px){main{padding:24px 18px 72px}ol.steps li{grid-template-columns:1fr}}
+[hidden]{display:none!important}
+</style>
+<main>
+<h1>Launch an NFT collection</h1>
+<p>Choose, add your art, set the traits, then launch it as an app for Logos Basecamp. It runs on the LEZ testnet, so nothing here costs real money.</p>
+<div id="saved" role="status"></div>
+
+<h2>What is it?</h2>
+<fieldset class="lock"><legend>Pictures</legend><div class="pick">
+<label><input type="radio" name="type" value="series"><span><b>Series</b><small>Each copy has its own picture and traits.</small></span></label>
+<label><input type="radio" name="type" value="editions"><span><b>Editions</b><small>Many copies of one picture.</small></span></label>
+</div></fieldset>
+<fieldset class="lock"><legend>Who can see who owns it</legend><div class="pick">
+<label><input type="radio" name="visibility" value="public"><span><b>Public</b><small>Everyone can see which account holds which copy.</small></span></label>
+<label><input type="radio" name="visibility" value="private" disabled><span><b>Private</b><small>Comes in a later version.</small></span></label>
+</div></fieldset>
+<div class="fields">
+<div class="lock"><label for="name">Name</label><input id="name" maxlength="64" autocomplete="off"></div>
+<div><label for="by">Made by</label><input id="by" maxlength="64" autocomplete="off"></div>
+<div class="all lock"><label for="description">Description</label><textarea id="description" rows="3" maxlength="280"></textarea><small>Stays on chain with the collection.</small></div>
+<div class="lock"><label for="app">App id</label><input id="app" maxlength="28" autocomplete="off" spellcheck="false"><small>Small letters, digits and _. People don’t see it much.</small></div>
+<div id="copiesBox" class="lock"><label for="copies">Copies</label><input id="copies" type="number" min="1" max="11111"><small>1 to 11,111.</small></div>
+<div id="versionBox"><label for="version">App version</label><input id="version" autocomplete="off"></div>
+</div>
+
+<h2>Art</h2>
+<div id="drop" class="lock">
+<p id="artHelp"></p>
+<div class="row"><button type="button" id="choose">Choose pictures</button><input id="files" type="file" accept="image/png,image/jpeg,image/gif,image/webp" multiple hidden><span class="dim">or drop them here</span></div>
+</div>
+<div id="artNote" role="status" class="dim"></div>
+
+<h2>Traits</h2>
+<p id="traitHelp">One line for each picture, in the order the copies are given out. Leave a trait empty if a picture doesn’t have it. You can also edit traits.csv in a spreadsheet and load this page again.</p>
+<div class="row lock" style="margin-bottom:14px"><input id="newTrait" aria-label="Name of the new trait" placeholder="Background" style="max-width:240px"><button type="button" id="addTrait">Add trait</button></div>
+<div class="scroll" tabindex="0" role="region" aria-label="Pictures and their traits"><table><thead></thead><tbody></tbody></table></div>
+
+<h2>Launch</h2>
+<div id="problems" role="status"></div>
+<ol class="steps" id="steps"></ol>
+<pre id="log" hidden tabindex="0" aria-label="Progress"></pre>
+</main>
+<script type="module">
+const key = new URLSearchParams(location.search).get('key');
+const $ = (id) => document.getElementById(id);
+const api = async (path, opt = {}) => {
+  const r = await fetch(path, { ...opt, headers: { 'x-key': key } });
+  const v = await r.json();
+  if (!r.ok) throw new Error(v.error || 'That didn’t work.');
+  return v;
+};
+const FIELDS = ['name', 'by', 'description', 'app', 'copies', 'version'];
+let s, busy = false, timer = 0, appTouched = false;
+
+function clean(st) {               // one row for each picture, none for missing ones
+  const head = st.rows[0].length >= 2 ? st.rows[0] : ['file', 'name'];
+  const rows = st.rows.slice(1).filter((r) => st.files.includes(r[0]));
+  for (const f of st.files) if (!rows.some((r) => r[0] === f)) rows.push([f, '']);
+  st.rows = [head, ...rows.map((r) => head.map((_, i) => r[i] || ''))];
+  return st;
+}
+function el(tag, props = {}, ...kids) { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; }
+
+function table() {
+  const head = s.rows[0], tr = el('tr', {}, el('th', { textContent: 'Copy' }), el('th', { textContent: 'Picture' }), el('th', { textContent: 'Name' }));
+  head.slice(2).forEach((t, i) => {
+    const b = el('button', { className: 'x', type: 'button', textContent: 'Remove', disabled: s.fixed, onclick: () => { s.rows.forEach((r) => r.splice(i + 2, 1)); table(); save(); } });
+    b.setAttribute('aria-label', `Remove the trait ${t}`);
+    tr.append(el('th', {}, el('span', { textContent: t + ' ' }), b));
+  });
+  tr.append(el('th', { textContent: '' }));
+  document.querySelector('thead').replaceChildren(tr);
+  const series = s.settings.type === 'series';
+  document.querySelector('tbody').replaceChildren(...s.rows.slice(1).map((r, n) => {
+    const line = el('tr', {}, el('td', { textContent: series ? n + 1 : 'All' }), el('td', {}, el('img', { src: `/art/${encodeURIComponent(r[0])}?key=${key}`, alt: r[0], loading: 'lazy' })));
+    for (let i = 1; i < head.length; i++) {
+      const box = el('input', { value: r[i], maxLength: 48, disabled: s.fixed, placeholder: i === 1 ? (series ? `${s.settings.name || 'Name'} #${n + 1}` : s.settings.name) : '', oninput: () => { r[i] = box.value; later(); } });
+      box.setAttribute('aria-label', `${i === 1 ? 'Name' : head[i]} of ${r[0]}`);
+      line.append(el('td', {}, box));
+    }
+    const b = el('button', { className: 'x', type: 'button', textContent: 'Remove', disabled: s.fixed, onclick: async () => { await save(); take(await api('/art/' + encodeURIComponent(r[0]), { method: 'DELETE' })); await save(); } });
+    b.setAttribute('aria-label', `Remove ${r[0]}`);
+    line.append(el('td', {}, b));
+    return line;
+  }));
+}
+const STEPS = [
+  ['create', 'Make the collection', 'Stores the art and makes the collection on the testnet. This can’t be changed after.', 'Store the art and make the collection? Its name, art and traits can’t be changed after.'],
+  ['build', 'Build the app', 'One file for Mac and Linux, in the dist folder.', ''],
+  ['publish', 'Publish it', 'Puts this folder and the app on your GitHub.', 'Put this folder and the app on your GitHub, for everyone to see?'],
+  ['list', 'List it', 'Puts the app on the LEZ Program Registry.', 'List the app on the LEZ Program Registry?'],
+];
+function steps() {
+  const ok = s.problems.length === 0;
+  $('problems').replaceChildren(...(ok ? [] : [el('p', { textContent: 'Before you can launch:' }), el('ul', {}, ...s.problems.map((p) => el('li', { textContent: p })))]));
+  $('steps').replaceChildren(...STEPS.map(([id, title, text, ask], n) => {
+    const done = (id === 'create' && s.config) || (id === 'list' && s.listed);
+    const b = el('button', { type: 'button', textContent: title, disabled: busy || !ok || Boolean(done) || (id !== 'create' && !s.config), onclick: () => { if (!ask || confirm(ask)) go(id); } });
+    if ((!s.config && n === 0) || (s.config && n === 1)) b.className = 'go';
+    return el('li', {}, el('div', {}, el('b', { textContent: title }), el('span', { className: 'dim', textContent: text })), done ? el('span', { className: 'state', textContent: 'Done' }) : b);
+  }));
+}
+function lock() {
+  document.querySelectorAll('.lock :is(input,textarea,button)').forEach((i) => { i.disabled = s.fixed || i.value === 'private'; });
+  const series = s.settings.type === 'series';
+  $('copiesBox').hidden = series; $('versionBox').hidden = !s.config;
+  $('artHelp').textContent = series ? 'Up to 1,000 pictures, one for each copy. PNG, JPEG, GIF or WebP, at most 2048 pixels a side and 256 KB each.' : 'One picture. PNG, JPEG, GIF or WebP, at most 2048 pixels a side and 1 MB.';
+}
+function take(st) { const old = s; s = clean(st); if (old) s.settings = { ...old.settings, copies: s.settings.type === 'series' ? old.settings.copies : s.settings.copies }; table(); steps(); lock(); }
+function fill() {
+  for (const f of FIELDS) $(f).value = s.settings[f];
+  for (const f of ['type', 'visibility']) document.querySelectorAll(`[name=${f}]`).forEach((r) => { r.checked = r.value === s.settings[f]; });
+  appTouched = s.settings.app !== '';
+}
+function later() { clearTimeout(timer); $('saved').textContent = 'Saving…'; timer = setTimeout(save, 500); }
+async function save() {
+  clearTimeout(timer);
+  if (busy) return;
+  try {
+    const st = await api('/state', { method: 'PUT', body: JSON.stringify({ settings: { ...s.settings, copies: Number(s.settings.copies) }, rows: s.rows }) });
+    s.problems = st.problems; s.notes = st.notes; s.fixed = st.fixed; steps(); lock();
+    $('saved').textContent = 'Saved.';
+  } catch (e) { $('saved').textContent = e.message; }
+}
+async function addFiles(list) {
+  let n = 0; const wrong = [];
+  for (const f of list) {
+    $('artNote').textContent = `Adding ${++n} of ${list.length}…`;
+    try { s = { ...clean({ ...s, files: (await api('/art/' + encodeURIComponent(f.name), { method: 'PUT', body: f })).files }) }; } catch (e) { wrong.push(e.message); }
+  }
+  $('artNote').textContent = wrong.length ? wrong.join(' ') : `${n} added.`;
+  table(); await save();
+}
+async function go(step) {
+  await save(); busy = true; steps();
+  const log = $('log'); log.hidden = false; log.textContent = 'Working… Keep this page and the terminal open.\n'; log.scrollIntoView({ block: 'nearest' });
+  try {
+    const r = await fetch('/run/' + step, { method: 'POST', headers: { 'x-key': key } });
+    const read = r.body.pipeThrough(new TextDecoderStream()).getReader();
+    for (;;) { const { done, value } = await read.read(); if (done) break; log.textContent += value; log.scrollTop = log.scrollHeight; }
+  } catch (e) { log.textContent += `\n${e.message}`; }
+  busy = false; s = clean(await api('/state')); table(); steps(); lock();
+}
+FIELDS.forEach((f) => $(f).addEventListener('input', () => {
+  s.settings[f] = $(f).value;
+  if (f === 'app') appTouched = true;
+  if (f === 'name' && !appTouched) { s.settings.app = $('app').value = $('name').value.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '_').replace(/^[_0-9]+|_+$/g, '').slice(0, 28); }
+  later();
+}));
+document.querySelectorAll('[name=type],[name=visibility]').forEach((r) => r.addEventListener('change', () => { s.settings[r.name] = r.value; if (r.value === 'editions' && !(Number(s.settings.copies) > 1)) s.settings.copies = $('copies').value = 100; table(); lock(); save(); }));
+$('choose').onclick = () => $('files').click();
+$('files').onchange = async () => { await addFiles([...$('files').files]); $('files').value = ''; };
+const drop = $('drop');
+for (const e of ['dragover', 'dragleave', 'drop']) drop.addEventListener(e, (ev) => { ev.preventDefault(); drop.classList.toggle('over', e === 'dragover'); if (e === 'drop' && !s.fixed) addFiles([...ev.dataTransfer.files]); });
+$('addTrait').onclick = () => {
+  const t = $('newTrait').value.trim();
+  if (!t || s.rows[0].includes(t)) return;
+  s.rows.forEach((r, i) => r.push(i ? '' : t)); $('newTrait').value = ''; table(); save();
+};
+$('newTrait').onkeydown = (e) => { if (e.key === 'Enter') $('addTrait').click(); };
+s = clean(await api('/state')); fill(); table(); steps(); lock();
+</script>
+</html>
