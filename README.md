@@ -1,12 +1,12 @@
 # NFT Launcher for Logos
 
-Turn your art into an NFT collection with its own app in Logos Basecamp. Add pictures, set traits, press the buttons. There is nothing to compile.
+Turn your art into an NFT collection with its own app in Logos Basecamp. Add pictures, set traits, press the buttons. The app is already written: the build step packs your art and traits into it, so there is nothing to compile.
 
 ![A collection made with the launcher](docs/app.png)
 
-It runs on the **LEZ testnet**: test LEZ has no value, and a faucet pays for your launch.
+It runs on the **LEZ testnet**: test LEZ has no value, and we pay for the gas.
 
-Every step in pictures, and a 51-second film: [nameswallet.app/nftsdk](https://nameswallet.app/nftsdk/).
+Every step in pictures, and a 50-second film: [nameswallet.app/nftsdk](https://nameswallet.app/nftsdk/).
 
 ## Start
 
