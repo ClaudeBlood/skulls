@@ -1,0 +1,22 @@
+{
+  "name": "skulls",
+  "display_name": "Skulls",
+  "author": "ClaudeBlood",
+  "version": "1.0.0",
+  "type": "ui_qml",
+  "category": "art",
+  "description": "1,111 pixel skulls. Every one a different mix of bone, eyes, teeth and hats.",
+  "view": "qml/Main.qml",
+  "icon": "src/icons/icon.png",
+  "dependencies": [],
+  "optional_dependencies": [
+    "logos_pioneers",
+    "logos_pioneers_core"
+  ],
+  "uses": [
+    {
+      "intent": "lez.nft.mint"
+    }
+  ],
+  "repository": "https://github.com/ClaudeBlood/skulls"
+}

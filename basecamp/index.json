@@ -1,0 +1,53 @@
+{
+ "schemaVersion": 2,
+ "repositoryName": "skulls",
+ "generatedAt": "2027-01-01T18:16:55Z",
+ "packages": [
+  {
+   "name": "skulls",
+   "versions": [
+    {
+     "releasedAt": "2027-01-01T18:16:55Z",
+     "publisherRef": "v1.0.0",
+     "url": "https://github.com/ClaudeBlood/skulls/releases/download/v1.0.0/skulls-1.0.0.lgx",
+     "urls": [
+      "https://github.com/ClaudeBlood/skulls/releases/download/v1.0.0/skulls-1.0.0.lgx"
+     ],
+     "size": 72625,
+     "sha256": "16ff671a2065a5e66234751be8872be5a9279d6d16932c1885e64389ea9c2567",
+     "rootHash": "192cebb4524b65eda0b1499130277fb360d40c4c75776c9a84f6921e00901e68",
+     "manifest": {
+      "author": "ClaudeBlood",
+      "category": "art",
+      "dependencies": [],
+      "description": "1,111 pixel skulls. Every one a different mix of bone, eyes, teeth and hats.",
+      "display_name": "Skulls",
+      "hashes": {
+       "assets": "e9a61826ebccddd0a0d9fc3b6af2482c81f9fda890676af43a987b4a94824fbb",
+       "root": "192cebb4524b65eda0b1499130277fb360d40c4c75776c9a84f6921e00901e68",
+       "variants": "1fc4086c940ffec5b885abadb40cece7988c84201070aa3a0931fba76ee23c8d",
+       "variants/darwin-arm64": "fca0f9adf513826909a4aa07d4bb097332630dee0e5c71d76ce21845526ff4c6",
+       "variants/linux-amd64": "fca0f9adf513826909a4aa07d4bb097332630dee0e5c71d76ce21845526ff4c6"
+      },
+      "icon": "assets/icon.png",
+      "main": {},
+      "manifestVersion": "0.6.0",
+      "name": "skulls",
+      "optional_dependencies": [
+       "logos_pioneers",
+       "logos_pioneers_core"
+      ],
+      "type": "ui_qml",
+      "version": "1.0.0",
+      "view": "qml/Main.qml"
+     },
+     "icon": {
+      "path": "7bd68c76a9ff69620d174c6356942c0e5b37403b54839d327b6eba592a0a066d.png",
+      "sha256": "7bd68c76a9ff69620d174c6356942c0e5b37403b54839d327b6eba592a0a066d",
+      "size": 1630
+     }
+    }
+   ]
+  }
+ ]
+}

@@ -1,10 +1,11 @@
 {
-  "name": "",
-  "description": "",
-  "by": "",
-  "app": "",
+  "name": "Skulls",
+  "description": "1,111 pixel skulls. Every one a different mix of bone, eyes, teeth and hats.",
+  "by": "ClaudeBlood",
+  "app": "skulls",
   "version": "1.0.0",
-  "type": "series",
-  "copies": 100,
-  "visibility": "public"
+  "type": "generative",
+  "copies": 1111,
+  "visibility": "public",
+  "repo": "https://github.com/ClaudeBlood/skulls"
 }

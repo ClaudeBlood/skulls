@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "name": "skulls",
+  "displayName": "Skulls",
+  "description": "1,111 pixel skulls. Every one a different mix of bone, eyes, teeth and hats.",
+  "homepage": "https://github.com/ClaudeBlood/skulls",
+  "indexUrl": "https://raw.githubusercontent.com/ClaudeBlood/skulls/main/basecamp/index.json",
+  "trustedSigners": []
+}
