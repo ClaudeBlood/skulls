@@ -55,7 +55,7 @@ function ready() {
 }
 
 // ── Cost: measured on the testnet, rounded up ───────────────────────────────
-export const COST = { file: 160_000n, byte: 23n, create: 3_000_000n, list: 3_000_000n, lane: 1_500_000n };
+export const COST = { file: 160_000n, byte: 23n, create: 3_000_000n, list: 3_000_000n, update: 2_000_000n, lane: 1_500_000n };
 /// A picture takes two blocks, about two minutes, so several wallets store them side by side.
 /// Paying a wallet takes a block too, so few pictures use few.
 export const lanesFor = (n) => n < 6 ? 1 : Math.min(8, Math.round(Math.sqrt(2 * n)));
@@ -399,7 +399,7 @@ async function list() {
   if (current(old)) return done();
   const why = await storage(say);
   if (why) return ask(why);
-  await fund(w, COST.list, artOf(c));
+  await fund(w, old ? COST.update : COST.list, artOf(c)); // An update sets aside about 1.42 million.
   const commit = await commitOf(s);
   let args = ['add', s.repo, '--module', s.app, '--publisher', `Public/${account}`, '--payer', `Public/${account}`, '--developer', s.by,
     '--catalog', `https://raw.githubusercontent.com/${repoOf(c)}/main/basecamp/logos-repo.json`, '--lgx', await released(s), '--commit', commit,
