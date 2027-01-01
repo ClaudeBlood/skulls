@@ -6,6 +6,8 @@ Turn your art into an NFT collection with its own app in Logos Basecamp. Add pic
 
 It runs on the **LEZ testnet**: test LEZ has no value, and a faucet pays for your launch.
 
+Every step in pictures, and a 49-second film: [nameswallet.app/nftsdk](https://nameswallet.app/nftsdk/).
+
 ## Start
 
 You need [Node 20](https://nodejs.org) or newer, [git](https://git-scm.com), and a Mac with Apple silicon or Linux x86_64 (Ubuntu 24.04 or newer, with `unzip`). To publish you also need a GitHub account and [GitHub's tool](https://cli.github.com), signed in with `gh auth login`.
