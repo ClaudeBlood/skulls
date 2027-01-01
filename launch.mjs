@@ -105,7 +105,8 @@ const arrived = async (account, minutes) => { for (let i = 0; i < minutes * 6; i
 /// faucets do, and after that its address works everywhere.
 async function faucets(a, art) {
   say('Asking the launch faucet for test LEZ…');
-  const ask = () => post(NET.faucet, { account: a.public_initial_key, pictures: art.pictures, bytes: art.bytes }, 110);
+  // It takes no number above 1,000, and pays for 100 pictures at most.
+  const ask = () => post(NET.faucet, { account: a.public_initial_key, pictures: Math.min(art.pictures, 1000), bytes: art.bytes }, 110);
   let f = await ask();
   for (let i = 0; i < 2 && !f.tx && f.busy; i++) { say('  It is busy. Trying again in a minute…'); await pause(60); f = await ask(); }
   if (f.tx) say(`  It sent ${num(f.amount)}. Waiting for it to arrive…`);

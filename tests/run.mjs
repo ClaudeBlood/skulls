@@ -36,6 +36,20 @@ test('a series and editions load', () => {
   assert.equal(e.settings.copies, 25);
   assert.equal(e.items[0].name, 'Lanterns');
 });
+test('a series of 1,111 loads with a note, and 2,001 is refused', () => {
+  const big = (n) => {
+    const d = made('series', 1);
+    for (const f of readdirSync(join(d, 'art'))) rmSync(join(d, 'art', f));
+    for (let i = 1; i <= n; i++) writeFileSync(join(d, 'art', `${i}.png`), C.encodePng(1, 1, new Uint8Array([i >> 8, i & 255, 0, 255])));
+    writeFileSync(join(d, 'traits.csv'), 'file,name\n');
+    writeFileSync(join(d, 'collection.json'), JSON.stringify({ ...C.readSettings(d), copies: n }));
+    return C.load(d);
+  };
+  const some = big(1111);
+  assert.deepEqual(some.problems, []);
+  assert.match(some.notes.join('\n'), /Logos Pioneers 0\.11\.0 shows no picture/);
+  assert.match(big(2001).problems.join('\n'), /at most 2000/);
+});
 test('what can\'t be launched is refused in words', () => {
   const refuses = (extra, type, words) => assert.match(C.load(made(type || 'series', undefined, extra)).problems.join('\n'), words);
   refuses({ visibility: 'private' }, '', /later version/);

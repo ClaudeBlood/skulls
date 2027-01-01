@@ -49,7 +49,7 @@ Your app shows the collection, what is claimed, and each picture with its traits
 - **Copies go out in order.** The first claim gets the first line of `traits.csv`, and everyone can see which picture is next.
 - **Where things are kept:** pictures are on chain. Traits are in the app and, for PNG pictures, also inside the picture on chain. The mint program itself has no field for traits.
 - **After a copy changes hands,** Logos Pioneers can't tell its number any more, so it can't show which picture it is.
-- **Limits:** 1,000 pictures in a series and 11,111 copies of an edition. Pictures up to 2048 pixels a side; 256 KB each in a series, 1 MB for an edition.
+- **Limits:** 2,000 pictures in a series (over 1,000, Logos Pioneers 0.11.0 shows no picture beside a claimed copy; your own app shows them all) and 11,111 copies of an edition. Pictures up to 2048 pixels a side; 256 KB each in a series, 1 MB for an edition.
 - **Cost and time:** a 1 KB picture costs about 0.14 million test LEZ to store, a 50 KB one about 1.2 million. The testnet makes about one block a minute, so a dozen small pictures take about 15 minutes, a hundred about 40, and a thousand 4 to 5 hours. `check` shows both. The launch faucet pays for all of it, up to 100 pictures and 5 MB of art, once for each collection and once a day for each internet connection. For more, the launcher shows an address to send to.
 - **Your app isn't signed.** Basecamp tells people that nobody vouches for it when they first mint. Signing isn't part of the launcher yet.
 - **Your launch wallet** is in `~/.nft-launcher/wallets/`, never in this folder. If you list the app from your own computer, it signs that listing, so keep a copy of that folder somewhere safe.

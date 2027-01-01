@@ -150,7 +150,7 @@ function lock() {
   document.querySelectorAll('.lock :is(input,textarea,button)').forEach((i) => { i.disabled = s.fixed || i.value === 'private'; });
   const series = s.settings.type === 'series';
   $('copiesBox').hidden = series; $('versionBox').hidden = !s.config;
-  $('artHelp').textContent = series ? 'Up to 1,000 pictures, one for each copy. PNG, JPEG, GIF or WebP, at most 2048 pixels a side and 256 KB each.' : 'One picture. PNG, JPEG, GIF or WebP, at most 2048 pixels a side and 1 MB.';
+  $('artHelp').textContent = series ? 'Up to 2,000 pictures, one for each copy. PNG, JPEG, GIF or WebP, at most 2048 pixels a side and 256 KB each.' : 'One picture. PNG, JPEG, GIF or WebP, at most 2048 pixels a side and 1 MB.';
 }
 function take(st) { const old = s; s = clean(st); if (old) s.settings = { ...old.settings, copies: s.settings.type === 'series' ? old.settings.copies : s.settings.copies }; table(); steps(); lock(); }
 function fill() {
