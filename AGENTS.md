@@ -22,7 +22,7 @@ Rules:
 - If `list` prints a form link, give the link to the person: they send it, not you.
 - `create` can take from 10 minutes to hours; `check` says how long. Let it run. If a command stops, do what it says and run the same command again: it goes on where it stopped and pays for nothing twice.
 - Leave `~/.nft-launcher` alone. It holds the launch wallet and its password: never open, print, copy or delete it.
-- A faucet pays for `create`. `publish` needs `gh`, signed in by the person (`gh auth login`); it commits everything itself.
+- A faucet pays for `create`, up to 100 pictures and 5 MB, once a day for each internet connection. For more, `create` stops and prints an amount and where to send it: tell the person, and run it again once it has arrived. `publish` needs `gh`, signed in by the person (`gh auth login`); it commits everything itself.
 - Never edit `launched.json`.
 - `private`, prices, allowlists and limits aren't possible yet. Say so; don't build them.
 - Don't change `lib/`, `launch.mjs` or `template/` unless the person asks for it. If you do, run `node tests/run.mjs`.

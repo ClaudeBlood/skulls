@@ -254,7 +254,7 @@ Item {
                         width: parent.width
                         readonly property bool yours: root.mine.indexOf(root.open + 1) >= 0
                         textFormat: Text.PlainText
-                        text: "Number " + (root.open + 1) + " of " + Logic.formatNumber(root.items.length) + (yours ? ". It’s yours, in Logos Pioneers under Collections." : root.minted < 0 ? "" : root.minted > root.open ? ". Claimed." : root.minted === root.open ? ". Next to be claimed." : ". Not claimed yet.")
+                        text: "Number " + Logic.formatNumber(root.open + 1) + " of " + Logic.formatNumber(root.items.length) + (yours ? ". It’s yours, in Logos Pioneers under Collections." : root.minted < 0 ? "" : root.minted > root.open ? ". Claimed." : root.minted === root.open ? ". Next to be claimed." : ". Not claimed yet.")
                         color: yours ? skin.good : skin.dim
                         font.family: skin.sans; font.pixelSize: skin.px(16); wrapMode: Text.Wrap
                     }

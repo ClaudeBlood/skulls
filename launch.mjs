@@ -82,6 +82,7 @@ function describe(c, d) {
     say(`Cost: about ${num(costLeft(c, d))} test LEZ for ${num(Math.ceil(c.total / 1024))} KB of pictures and the collection. What isn't used stays in the launch wallet.`);
     const wait = minutes(c.items.filter((i) => !(d.uploads || {})[i.sha256]).length);
     say(`Time: about ${wait < 90 ? `${wait} minutes` : `${Math.ceil(wait / 60)} hours`}, more when the testnet is slow.`);
+    if (c.items.length > 100 || c.total > 5 * 1024 * 1024) say('The launch faucet pays for 100 pictures and 5 MB of art at most. For the rest, "create" stops and shows where to send test LEZ.');
     if (s.type === 'series') say('Copies are given out in the order of traits.csv, and that order is public.');
   }
 }
@@ -125,7 +126,17 @@ async function fund(w, need, art) {
   if (have === 0n) {
     const why = await faucets(a, art);
     have = await balance(a.public);
-    if (have === 0n) stop(`No faucet could pay right now (${why}).\nRun this again in a few minutes. It goes on where it stopped.`);
+    if (have === 0n) stop(`No faucet could pay right now (${why}).
+Try again tomorrow, or send ${num(need)} test LEZ or more yourself.
+A new wallet's first payment has to go to its initial key, for example from Names Wallet:
+
+  ${a.public_initial_key}
+
+Its address, for every payment after that:
+
+  ${a.public}
+
+Then run this again. It goes on where it stopped.`);
     say(`${num(have)} test LEZ arrived.`);
   }
   if (have >= need) return a.public;
@@ -432,7 +443,7 @@ function status() {
   const line = (ok, t) => say(`${ok ? '✓' : '·'} ${t}`);
   line(c.problems.length === 0, c.problems.length ? `Settings: ${c.problems.length} to fix (node launch.mjs check)` : `Settings: ${s.name}, ${s.type}, ${num(s.copies)} copies`);
   line(d.config, d.config ? `Collection: ${d.config}` : `Collection: not made yet, ${Object.keys(d.uploads || {}).length} files stored`);
-  line(existsSync(at('dist', `${s.app}-${s.version}.lgx`)), `App: ${s.app}-${s.version}.lgx`);
+  line(existsSync(at('dist', `${s.app}-${s.version}.lgx`)), existsSync(at('dist', `${s.app}-${s.version}.lgx`)) ? `App: ${s.app}-${s.version}.lgx` : 'App: not built yet');
   line(s.repo && existsSync(at('basecamp', 'index.json')), `GitHub: ${s.repo || 'not published yet'}`);
   line(d.listed === s.version, `Registry: ${d.listed ? `listed as ${d.listed}` : 'not listed yet'}`);
 }
