@@ -52,7 +52,7 @@ Your app shows the collection, what is claimed, and each picture with its traits
 - **Your app isn't signed.** Basecamp tells people that nobody vouches for it when they first mint. Signing isn't part of the launcher yet.
 - **Your launch wallet** is in `~/.nft-launcher/wallets/`, never in this folder. If you list the app from your own computer, it signs that listing, so keep a copy of that folder somewhere safe.
 - **Only the collection goes on GitHub:** its settings, traits, pictures and the launcher. `publish` names any other file it finds and leaves it out.
-- **Listing** needs a Logos Storage node that others can reach, and on many computers it can't join its network yet. Then `list` gives you a link to the Registry's form and what to fill in. A person approves each request.
+- **Listing** starts a Logos Storage node on your computer, which holds the listing's file. Keep the computer on for an hour afterwards, so the Registry can copy it. If the node can't start or join its network, `list` gives you a link to the Registry's form and what to fill in. A person approves each request.
 - **What it downloads:** the wallet helper from Logos Pioneers, RISC Zero's prover, the Registry's `lezreg` and a Logos Storage node, each checked against a fixed SHA-256. The storage node starts when you list and keeps running, so others can read your listing.
 
 ## Working on the launcher

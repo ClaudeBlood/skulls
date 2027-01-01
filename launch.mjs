@@ -20,7 +20,8 @@ import * as C from './lib/collection.mjs';
 import { NET, balance, collection } from './lib/chain.mjs';
 import { iconOf } from './lib/icon.mjs';
 import { pack, readTree, sha256 } from './lib/lgx.mjs';
-import { HOME, bin, hasStorage, help, install, payNew, run, wallet } from './lib/tools.mjs';
+import { HOME, bin, help, install, payNew, run, wallet } from './lib/tools.mjs';
+import { storage, storageApi } from './lib/storage.mjs';
 
 const CODE = dirname(fileURLToPath(import.meta.url));
 const DIR = process.env.NFT_LAUNCHER_DIR || CODE;
@@ -350,32 +351,6 @@ async function publish() {
 }
 
 // ── list ────────────────────────────────────────────────────────────────────
-const PORTS = { api: 18790, listen: 18770 };
-const STORAGE = `http://127.0.0.1:${PORTS.api}/api/storage/v1`;
-/// How many addresses the storage node has for others to fetch from, or -1 if it isn't running.
-async function reachable() {
-  try { return (await (await fetch(`${STORAGE}/debug/info`, { signal: AbortSignal.timeout(5000) })).json()).addrs.length; } catch { return -1; }
-}
-/// Starts a storage node others can reach. Says why not when it can't.
-async function storage() {
-  await install(say, true);
-  if (!hasStorage()) return 'this computer can\'t run the Logos Storage node';
-  if ((await run(join(bin, 'lezreg'), ['--version'])).code !== 0) return 'the Registry\'s tool doesn\'t run on this processor';
-  if (await reachable() > 0) return '';
-  const data = join(HOME, 'storage');
-  say('Starting a Logos Storage node, so others can read your listing. This can take 5 minutes…');
-  const mine = await reachable() < 0;
-  if (mine) await run(join(bin, 'lezreg'), ['storage', 'up', '--api-port', String(PORTS.api), '--listen-port', String(PORTS.listen), '--data-dir', data], { env: { PATH: `${bin}:${process.env.PATH}` } });
-  for (let i = 0; i < 18; i++) {
-    const n = await reachable();
-    if (n > 0) return '';
-    if (n < 0) return 'the Logos Storage node didn\'t start';
-    await pause(10);
-  }
-  // Stops only a node started just now.
-  if (mine) try { process.kill(Number(readFileSync(join(data, 'node.pid'), 'utf8'))); } catch { /* already gone */ }
-  return 'the Logos Storage node couldn\'t join its network';
-}
 /// The Registry's own form, filled in as far as GitHub allows. GitHub adds the label it needs only when a person sends it there.
 export function formLink(s) {
   const q = new URLSearchParams({ template: 'claim-app.yml', title: `App: ${title(s)}`, module: s.app, release: `${s.repo}/releases/tag/v${s.version}` });
@@ -404,10 +379,12 @@ async function list() {
   if (!d.config || !s.repo) stop('Publish the app first: node launch.mjs publish');
   if (d.listed === s.version) return say(`${s.name} ${s.version} is on the Registry already.`);
   const w = wallet(s.app);
-  const env = { ...w.env, LEZREG_CONFIG_DIR: join(w.dir, 'lezreg'), LEZREG_STORAGE_API: STORAGE };
+  const env = { ...w.env, LEZREG_CONFIG_DIR: join(w.dir, 'lezreg'), LEZREG_STORAGE_API: await storageApi() };
   const lezreg = (args) => run(join(bin, 'lezreg'), ['--network', 'testnet', ...args], { env });
   const tail = (r) => (r.err.trim() || r.out).trim().split('\n').slice(-5).join('\n');
-  await install(say, true);
+  const ask = (why) => say(`You can't list it from here right now: ${why}.\n\nAsk the Registry to list it instead. Open this form:\n${formLink(s)}\n\nTwo things to fill in there:\n  What do you want?   List my app\n  Your repository     ${s.repo}\nThen press Create.\n\nA person approves each request; they are read once a day. The app works without a listing.`);
+  await install(say);
+  if ((await run(join(bin, 'lezreg'), ['--version'])).code !== 0) return ask('the Registry\'s tool doesn\'t run on this processor');
   const account = (await help(w, ['ensure-wallet', '--wallet-dir', w.env.LEE_WALLET_HOME_DIR])).public;
   // The chain says whether it is listed; the tool can give up before a slow block does.
   const onChain = async () => {
@@ -416,12 +393,12 @@ async function list() {
   const current = (e) => e && e.entry.version === s.version;
   const done = () => {
     d.listed = s.version; saveDone(d);
-    say(`${s.name} ${s.version} is on the Registry. It shows on https://registry.nameswallet.app/ within 15 minutes.`);
+    say(`${s.name} ${s.version} is on the Registry. It shows on https://registry.nameswallet.app/ within 15 minutes.\nKeep this computer on for the next hour, so the Registry can copy the listing's file from it.`);
   };
   const old = await onChain();
   if (current(old)) return done();
-  const why = await storage();
-  if (why) return say(`You can't list it from here right now: ${why}.\n\nAsk the Registry to list it instead. Open this form:\n${formLink(s)}\n\nTwo things to fill in there:\n  What do you want?   List my app\n  Your repository     ${s.repo}\nThen press Create.\n\nA person approves each request; they are read once a day. The app works without a listing.`);
+  const why = await storage(say);
+  if (why) return ask(why);
   await fund(w, COST.list, artOf(c));
   const commit = await commitOf(s);
   let args = ['add', s.repo, '--module', s.app, '--publisher', `Public/${account}`, '--payer', `Public/${account}`, '--developer', s.by,
