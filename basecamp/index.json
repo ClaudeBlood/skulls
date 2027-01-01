@@ -1,21 +1,21 @@
 {
  "schemaVersion": 2,
  "repositoryName": "skulls",
- "generatedAt": "2027-01-01T19:00:22Z",
+ "generatedAt": "2027-01-01T19:26:14Z",
  "packages": [
   {
    "name": "skulls",
    "versions": [
     {
-     "releasedAt": "2027-01-01T19:00:22Z",
-     "publisherRef": "v1.0.3",
-     "url": "https://github.com/ClaudeBlood/skulls/releases/download/v1.0.3/skulls-1.0.3.lgx",
+     "releasedAt": "2027-01-01T19:26:14Z",
+     "publisherRef": "v1.0.4",
+     "url": "https://github.com/ClaudeBlood/skulls/releases/download/v1.0.4/skulls-1.0.4.lgx",
      "urls": [
-      "https://github.com/ClaudeBlood/skulls/releases/download/v1.0.3/skulls-1.0.3.lgx"
+      "https://github.com/ClaudeBlood/skulls/releases/download/v1.0.4/skulls-1.0.4.lgx"
      ],
-     "size": 73813,
-     "sha256": "a16b784dff1f840996db11a2c05f047c4505fa90eff32a638cfe02c885837953",
-     "rootHash": "20e69a99fff83980d51efb14c3ddd0ea7015bbf14a26464a27c9222796e39d61",
+     "size": 76992,
+     "sha256": "5c09e6c5afe5886621d7f609c438f43bfec506ba1ee15b23daef636032d77295",
+     "rootHash": "b840a33fcb93567b1ad64892780466cc6674c9a175402ddb6ebde9ca5c07869c",
      "manifest": {
       "author": "ClaudeBlood",
       "category": "art",
@@ -24,10 +24,10 @@
       "display_name": "Skulls",
       "hashes": {
        "assets": "eac60ec1c6acb673145930dda55a861f365f39dd7d319421bb92e8f028855cdb",
-       "root": "20e69a99fff83980d51efb14c3ddd0ea7015bbf14a26464a27c9222796e39d61",
-       "variants": "6587b39df7838577dd40faeaf20f105f55c733edf6d576f744253b5ce3cebc27",
-       "variants/darwin-arm64": "02e2cda4f6301a6c374234d783519b8a6a17d1616220f8f2c68667aab3940094",
-       "variants/linux-amd64": "02e2cda4f6301a6c374234d783519b8a6a17d1616220f8f2c68667aab3940094"
+       "root": "b840a33fcb93567b1ad64892780466cc6674c9a175402ddb6ebde9ca5c07869c",
+       "variants": "107228554371383f0865b79e1fc312356d38470298a670fd901678f6817e6ed7",
+       "variants/darwin-arm64": "d96cf973c99f3b8ba4e61f818c316f50d1be6d3c379cddc6d9e832e8bc202cc3",
+       "variants/linux-amd64": "d96cf973c99f3b8ba4e61f818c316f50d1be6d3c379cddc6d9e832e8bc202cc3"
       },
       "icon": "assets/icon.png",
       "main": {},
@@ -38,7 +38,7 @@
        "logos_pioneers_core"
       ],
       "type": "ui_qml",
-      "version": "1.0.3",
+      "version": "1.0.4",
       "view": "qml/Main.qml"
      },
      "icon": {

@@ -3,10 +3,11 @@
   "description": "1,111 pixel skulls. Every one a different mix of bone, eyes, teeth and hats.",
   "by": "ClaudeBlood",
   "app": "skulls",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "type": "generative",
   "copies": 1111,
   "visibility": "public",
+  "page": "https://nameswallet.app/skulls/",
   "repo": "https://github.com/ClaudeBlood/skulls",
   "icon": 672
 }
