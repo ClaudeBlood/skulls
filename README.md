@@ -6,7 +6,7 @@ Turn your art into an NFT collection with its own app in Logos Basecamp. Add pic
 
 It runs on the **LEZ testnet**: test LEZ has no value, and a faucet pays for your launch.
 
-Every step in pictures, and a 49-second film: [nameswallet.app/nftsdk](https://nameswallet.app/nftsdk/).
+Every step in pictures, and a 51-second film: [nameswallet.app/nftsdk](https://nameswallet.app/nftsdk/).
 
 ## Start
 
