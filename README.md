@@ -39,7 +39,7 @@ Each step can be run again if it stops. An AI agent can do it for you: point it 
 
 ## Generative
 
-Draw the parts once, and the launcher puts the copies together: up to 11,111, no two alike. Set `"type": "generative"` in `collection.json`, or choose it on the page. Making one waits for a new version of the mint program; `mix` and `check` work now, and `create` says so until then.
+Draw the parts once, and the launcher puts the copies together: up to 11,111, no two alike. Set `"type": "generative"` in `collection.json`, or choose it on the page.
 
 ```
 parts/
