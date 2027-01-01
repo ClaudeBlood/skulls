@@ -15,7 +15,7 @@ import { deflateRawSync, deflateSync } from 'node:zlib';
 import { hashes, pack, readTree, sha256, tar } from '../lib/lgx.mjs';
 import * as L from '../template/qml/logic.mjs';
 import { about, buildApp, formLink, readme, title } from '../launch.mjs';
-import { nodesIn, shortInfo, unzip } from '../lib/storage.mjs';
+import { nodesIn, unzip } from '../lib/storage.mjs';
 import { handler } from '../setup/server.mjs';
 import { example, lantern } from './example.mjs';
 
@@ -224,20 +224,6 @@ test('the storage node: its zip is read, and only real addresses are used', () =
   const good = 'spr:' + 'Ab-_9'.repeat(20);
   assert.deepEqual(nodesIn([{ spr: good }, { spr: '--nat=x' }, { spr: good + ' --x' }, null, {}]), [good]);
   assert.deepEqual(nodesIn({ error: 1 }), []);
-});
-test('the Registry\'s tool gets a short answer about the node, and everything else as it is', async () => {
-  const node = createServer(async (q, a) => {
-    if (q.url.endsWith('/debug/info')) return a.end(JSON.stringify({ id: 'me', addrs: ['/ip4/1'], table: 'x'.repeat(400000) }));
-    let n = 0; for await (const b of q) n += b.length;
-    a.writeHead(q.method === 'POST' ? 200 : 404); a.end(`${q.method} ${q.url} ${n}`);
-  });
-  await new Promise((ok) => node.listen(0, '127.0.0.1', ok));
-  try {
-    const api = await shortInfo(`http://127.0.0.1:${node.address().port}/api/storage/v1`);
-    assert.deepEqual(await (await fetch(`${api}/debug/info`)).json(), { id: 'me', addrs: ['/ip4/1'] });
-    assert.equal(await (await fetch(`${api}/data`, { method: 'POST', body: Buffer.alloc(300000) })).text(), 'POST /api/storage/v1/data 300000');
-    assert.equal((await fetch(`${api}/data/x?advertise=true`)).status, 404);
-  } finally { node.closeAllConnections(); node.close(); }
 });
 test('the Registry form link carries the app, whatever is in its name', () => {
   const u = new URL(formLink({ name: 'Cats & Dogs #1', app: 'cats_dogs', version: '1.0.0', repo: 'https://github.com/me/cats-dogs' }));

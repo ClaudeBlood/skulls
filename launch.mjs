@@ -21,7 +21,7 @@ import { NET, balance, collection } from './lib/chain.mjs';
 import { iconOf } from './lib/icon.mjs';
 import { pack, readTree, sha256 } from './lib/lgx.mjs';
 import { HOME, bin, help, install, payNew, run, wallet } from './lib/tools.mjs';
-import { storage, storageApi } from './lib/storage.mjs';
+import { STORAGE, storage } from './lib/storage.mjs';
 
 const CODE = dirname(fileURLToPath(import.meta.url));
 const DIR = process.env.NFT_LAUNCHER_DIR || CODE;
@@ -379,7 +379,7 @@ async function list() {
   if (!d.config || !s.repo) stop('Publish the app first: node launch.mjs publish');
   if (d.listed === s.version) return say(`${s.name} ${s.version} is on the Registry already.`);
   const w = wallet(s.app);
-  const env = { ...w.env, LEZREG_CONFIG_DIR: join(w.dir, 'lezreg'), LEZREG_STORAGE_API: await storageApi() };
+  const env = { ...w.env, LEZREG_CONFIG_DIR: join(w.dir, 'lezreg'), LEZREG_STORAGE_API: STORAGE };
   const lezreg = (args) => run(join(bin, 'lezreg'), ['--network', 'testnet', ...args], { env });
   const tail = (r) => (r.err.trim() || r.out).trim().split('\n').slice(-5).join('\n');
   const ask = (why) => say(`You can't list it from here right now: ${why}.\n\nAsk the Registry to list it instead. Open this form:\n${formLink(s)}\n\nTwo things to fill in there:\n  What do you want?   List my app\n  Your repository     ${s.repo}\nThen press Create.\n\nA person approves each request; they are read once a day. The app works without a listing.`);
