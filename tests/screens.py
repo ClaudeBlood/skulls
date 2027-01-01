@@ -14,14 +14,21 @@ MOCK = '''import QtQuick
 QtObject {
     property string answer: "landed"
     property int minted: 3
+    property var rows: [2, 0, 5]     // a generative collection's pieces
     function callModuleAsync(m, f, args, cb) {
+        if (f === "draws") return Qt.callLater(function () {
+            var all = minted >= COPIES, got = all ? Array.from({ length: COPIES }, function (_, i) { return i }) : rows
+            cb(JSON.stringify({ ok: true, copies: COPIES, minted: Math.max(minted, got.length), drawn: got.length, rows: got, state: "drawing" }))
+        })
+        if (f === "draw_row") return Qt.callLater(function () { cb(JSON.stringify({ ok: true, number: Number(args[1]), row: 1, state: "drawn" })) })
         var b = MINT; b[AT] = minted; b[AT + 1] = 0
         if (minted >= 0) Qt.callLater(function () { cb(JSON.stringify({ ok: true, result: { data: { actor_states: { "A87cJcWrp5w4t5ttMogoz6b43TKdTnFGgcBfnAeUAjj2": b } } } })) })
     }
     function request(name, args, cb) {
         if (answer === "missing") return cb({ ok: false, error: "unavailable" })
         if (answer === "wait") return
-        if (answer === "landed") { minted++; cb({ ok: true, data: { state: "landed", number: minted } }) }
+        if (answer === "landed") { minted++; cb({ ok: true, data: { state: "landed", number: minted, row: 1 } }) }
+        else if (answer === "undrawn") { minted++; cb({ ok: true, data: { state: "landed", number: minted, row: null } }) }
         else cb({ ok: false, data: { state: answer, message: answer === "no" ? "The account you pay with has too little test LEZ." : "" } })
     }
 }
@@ -31,6 +38,7 @@ SCENES = {
     "minted-grid": ("landed", "root.mint(); root.open = -1"), "missing": ("missing", "root.mint()"),
     "waiting": ("wait", "root.mint()"), "refused": ("no", "root.mint()"), "soldout": ("sold", ""),
 }
+DRAWN = {"drawing": ("undrawn", "root.mint()"), "drawn-late": ("undrawn", "root.mint(); root.readRow(root.drawing[0])")}
 SIZES = {1180: 800, 700: 800, 390: 780}
 MARK = "Item {\n    id: root\n"
 
@@ -44,6 +52,8 @@ def main():
         at += 4 + int.from_bytes(bytes(record[at:at + 4]), "little")
     text = open(os.path.join(app, "qml", "data.mjs")).read()
     copies = json.loads(text.split("COLLECTION = ")[1].split("\nexport")[0])["copies"]
+    if '"type": "generative"' in text:
+        SCENES.update(DRAWN)
     record[at:at + 16] = list((copies + 1).to_bytes(16, "little"))
     def draw(job):
         name, width, theme = job
@@ -62,7 +72,7 @@ def main():
                     elif f == "CollectionLook.qml":
                         s = s.replace("Theme.palette", "Theme.darkTheme").replace("Theme.isDark", "true")
                     open(p, "w").write(s)
-            open(os.path.join(dir, "Mock.qml"), "w").write(MOCK.replace("MINT", json.dumps(record)).replace("AT + 1", str(at + 17)).replace("[AT]", "[%d]" % (at + 16)))
+            open(os.path.join(dir, "Mock.qml"), "w").write(MOCK.replace("MINT", json.dumps(record)).replace("COPIES", str(copies)).replace("AT + 1", str(at + 17)).replace("[AT]", "[%d]" % (at + 16)))
             p = os.path.join(dir, "Main.qml")
             s = open(p).read()
             assert MARK in s

@@ -3,6 +3,7 @@
 // Your NFT collection as a Logos app:
 //
 //   node launch.mjs setup      choose, add art, set traits (opens a page on this computer)
+//   node launch.mjs mix        generative only: deals out the traits, into traits.csv
 //   node launch.mjs check      what will be made, and what it costs; sends nothing
 //   node launch.mjs create     stores the art and makes the collection on the LEZ testnet
 //   node launch.mjs build      makes the app, dist/<app>-<version>.lgx (Mac and Linux in one)
@@ -17,10 +18,10 @@ import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync 
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as C from './lib/collection.mjs';
-import { NET, balance, collection } from './lib/chain.mjs';
+import { NET, balance, collection, mintOf } from './lib/chain.mjs';
 import { iconOf } from './lib/icon.mjs';
 import { pack, readTree, sha256 } from './lib/lgx.mjs';
-import { HOME, bin, help, install, payNew, run, wallet } from './lib/tools.mjs';
+import { HOME, bin, help, helperFor, install, payNew, run, wallet } from './lib/tools.mjs';
 import { STORAGE, storage } from './lib/storage.mjs';
 
 const CODE = dirname(fileURLToPath(import.meta.url));
@@ -51,6 +52,7 @@ function ready() {
   if (c.problems.length) stop('Fix this first:\n' + c.problems.map((p) => `  - ${p}`).join('\n'));
   const d = readDone();
   if (d.frozen && d.frozen !== C.frozen(c)) stop('The name, description, type, copies, pictures and traits are fixed once "create" has started. Put them back as they were, or start a new collection in a new clone.');
+  helperFor(c.settings.type);
   return { c, d };
 }
 
@@ -64,37 +66,52 @@ const fileCost = (bytes) => COST.file + BigInt(bytes) * COST.byte;
 function costLeft(c, d) {
   const up = d.uploads || {};
   let n = d.config ? 0n : COST.create;
-  const left = c.items.filter((i) => !up[i.sha256]);
+  const left = c.stored.filter((i) => !up[i.sha256]);
   for (const i of left) n += fileCost(i.bytes.length);
   n += BigInt(lanesFor(left.length) - 1) * COST.lane;
   if (c.settings.type === 'series' && !d.uri) n += fileCost(25 + 64 * c.items.length);
   return n;
 }
 
+const made = (s, c) => s.type === 'series' ? `A series: ${num(c.items.length)} pictures, one copy of each.`
+  : c.parts ? `Generative: ${num(s.copies)} pictures put together from ${num(c.parts.layers.reduce((n, l) => n + l.values.length, 0))} parts, one copy of each.`
+    : `Editions: ${num(s.copies)} copies of one picture.`;
 function describe(c, d) {
   const s = c.settings;
   say(`${s.name}, by ${s.by}`);
-  say(s.type === 'series' ? `A series: ${num(c.items.length)} pictures, one copy of each.` : `Editions: ${num(s.copies)} copies of one picture.`);
+  say(made(s, c));
   say('Public, free to claim, open to anyone. LEZ testnet.');
   if (c.kinds.length) say(`Traits: ${c.kinds.join(', ')}.`);
   c.notes.forEach((n) => say(`Note: ${n}`));
   if (!d.config) {
-    say(`Cost: about ${num(costLeft(c, d))} test LEZ for ${num(Math.ceil(c.total / 1024))} KB of pictures and the collection. What isn't used stays in the launch wallet.`);
-    const wait = minutes(c.items.filter((i) => !(d.uploads || {})[i.sha256]).length);
+    say(`Cost: about ${num(costLeft(c, d))} test LEZ for ${num(Math.ceil(c.total / 1024))} KB of ${c.parts ? 'parts and traits' : 'pictures'} and the collection. What isn't used stays in the launch wallet.`);
+    const wait = minutes(c.stored.filter((i) => !(d.uploads || {})[i.sha256]).length);
     say(`Time: about ${wait < 90 ? `${wait} minutes` : `${Math.ceil(wait / 60)} hours`}, more when the testnet is slow.`);
-    if (c.items.length > 100 || c.total > 5 * 1024 * 1024) say('The launch faucet pays for 100 pictures and 5 MB of art at most. For the rest, "create" stops and shows where to send test LEZ.');
+    if (c.stored.length > 100 || c.total > 5 * 1024 * 1024) say('The launch faucet pays for 100 pictures and 5 MB of art at most. For the rest, "create" stops and shows where to send test LEZ.');
     if (s.type === 'series') say('Copies are given out in the order of traits.csv, and that order is public.');
+    if (s.type === 'generative') say('Each copy gets its line of traits.csv at random, drawn after it is minted, so nobody can know it beforehand. No line comes up twice. Near the end people can work out which ones are left.');
   }
 }
 
+function mixCopies() {
+  if (readDone().frozen) stop('The traits are fixed once "create" has started.');
+  const s = C.readSettings(DIR);
+  if (C.readRows(DIR).length > 1 && !yes) stop('traits.csv has copies in it already. To deal them out again, run: node launch.mjs mix --yes');
+  const at = process.argv.indexOf('--seed'), seed = at > 0 ? process.argv[at + 1] : randomBytes(6).toString('hex');
+  try { C.mixed(DIR, s.copies, seed); } catch (e) { stop(e.message); }
+  say(`${num(s.copies)} copies, no two alike, in traits.csv (seed ${seed}).\nNext: node launch.mjs check`);
+}
+
+const NOT_YET = 'Generative collections can\'t be made yet: the mint program that draws them isn\'t on the testnet. Nothing was sent or paid.';
 async function check() {
   const { c, d } = ready();
   describe(c, d);
+  if (!d.config && !mintOf(c.settings.type).ready) return say(`\nThe collection is ready. ${NOT_YET}`);
   say('\nEverything is ready. Next: node launch.mjs ' + (d.config ? 'build' : 'create'));
 }
 
 // ── create ──────────────────────────────────────────────────────────────────
-const artOf = (c) => ({ pictures: c.items.length, bytes: c.total });
+const artOf = (c) => ({ pictures: c.stored.length, bytes: c.total });
 async function post(url, body, seconds) {
   try {
     const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(seconds * 1000) });
@@ -106,8 +123,7 @@ const arrived = async (account, minutes) => { for (let i = 0; i < minutes * 6; i
 /// faucets do, and after that its address works everywhere.
 async function faucets(a, art) {
   say('Asking the launch faucet for test LEZ…');
-  // It takes no number above 1,000, and pays for 100 pictures at most.
-  const ask = () => post(NET.faucet, { account: a.public_initial_key, pictures: Math.min(art.pictures, 1000), bytes: art.bytes }, 110);
+  const ask = () => post(NET.faucet, { account: a.public_initial_key, pictures: art.pictures, bytes: art.bytes }, 110);
   let f = await ask();
   for (let i = 0; i < 2 && !f.tx && f.busy; i++) { say('  It is busy. Trying again in a minute…'); await pause(60); f = await ask(); }
   if (f.tx) say(`  It sent ${num(f.amount)}. Waiting for it to arrive…`);
@@ -166,16 +182,16 @@ async function upload(w, d, key, file, label, list) {
 async function storeAll(w, d, c, payer) {
   mkdirSync(at('dist', 'art'), { recursive: true });
   // The same picture twice is stored once.
-  const queue = [...new Map(c.items.filter((i) => !(d.uploads || {})[i.sha256]).map((i) => [i.sha256, i])).values()];
+  const queue = [...new Map(c.stored.filter((i) => !(d.uploads || {})[i.sha256]).map((i) => [i.sha256, i])).values()];
   if (!queue.length) return;
   const lanes = lanesFor(queue.length);
   const share = queue.reduce((n, i) => n + fileCost(i.bytes.length), 0n) / BigInt(lanes) + COST.lane * 2n / 3n;
-  say(`Storing ${num(queue.length)} pictures${lanes > 1 ? `, ${lanes} at a time` : ''}…`);
+  if (!c.parts) say(`Storing ${num(queue.length)} pictures${lanes > 1 ? `, ${lanes} at a time` : ''}…`);
   const work = async (one) => {
     while (queue.length) {
       const i = queue.shift(), file = at('dist', 'art', `${String(i.number).padStart(4, '0')}.${i.type}`);
       writeFileSync(file, i.bytes);
-      try { await upload(one, d, i.sha256, file, `Picture ${i.number} of ${c.items.length}`); } catch (e) { queue.push(i); throw e; }
+      try { await upload(one, d, i.sha256, file, c.parts ? 'The parts and traits' : `Picture ${i.number} of ${c.stored.length}`); } catch (e) { queue.push(i); throw e; }
     }
   };
   const busy = [];
@@ -198,15 +214,17 @@ async function storeAll(w, d, c, payer) {
 async function create() {
   const { c, d } = ready();
   if (d.config) return say(`The collection is on chain already: ${d.config}\nNext: node launch.mjs build`);
+  const mint = mintOf(c.settings.type);
+  if (!mint.ready) stop(NOT_YET);
   describe(c, d);
-  await agree('\nStore the pictures and make this collection? It can\'t be changed after.');
+  await agree('\nStore the art and make this collection? It can\'t be changed after.');
   await install(say);
   const w = wallet(c.settings.app);
   d.frozen = C.frozen(c); saveDone(d);
   const payer = await fund(w, costLeft(c, d), artOf(c));
 
   await storeAll(w, d, c, payer);
-  const uris = c.items.map((i) => d.uploads[i.sha256]);
+  const uris = c.stored.map((i) => d.uploads[i.sha256]);
   if (!d.uri) {
     if (c.settings.type === 'series') {
       const text = 'pioneers-art-list/v1\n' + uris.join('\n') + '\n';
@@ -221,20 +239,20 @@ async function create() {
     const a = await help(w, ['new-public-account', '--wallet-dir', w.env.LEE_WALLET_HOME_DIR]);
     d.staging = a.account; d.salt = randomBytes(32).toString('hex'); saveDone(d);
   }
-  const pdas = await help(w, ['mint', 'pdas', '--mint-program', NET.mint, '--salt', d.salt, '--staging', d.staging]);
+  const pdas = await help(w, ['mint', 'pdas', '--mint-program', mint.id, '--salt', d.salt, '--staging', d.staging]);
   const pda = (k) => { const m = new RegExp(`${k}[^\\n]*?([1-9A-HJ-NP-Za-km-z]{32,44})`).exec(pdas); if (!m) stop('The collection\'s address couldn\'t be worked out.'); return m[1]; };
   const config = pda('config_pda');
-  let live = await collection(config);
+  let live = await collection(config, c.settings.type);
   for (let i = 1; !live; i++) {
     say('Making the collection…');
     try {
-      await help(w, ['collection-init', '--wallet-dir', w.env.LEE_WALLET_HOME_DIR, '--mint-program', NET.mint, '--nft-program', NET.nft,
-        `--name=${c.settings.name}`, '--copies', String(c.settings.copies), '--uri', d.uri, '--staging', d.staging, '--salt', d.salt, `--description=${c.settings.description}`]);
+      await help(w, [mint.init, '--wallet-dir', w.env.LEE_WALLET_HOME_DIR, '--mint-program', mint.id, '--nft-program', NET.nft,
+        `--name=${c.settings.name}`, '--copies', String(c.settings.copies), '--uri', d.uri, '--staging', d.staging, '--salt', d.salt, `--description=${c.settings.description}`, ...mint.more]);
     } catch (e) { if (i >= 3) throw e; say(`  ${e.message.split('\n')[0]}\n  Looking again in 60 seconds…`); await pause(60); }
-    live = await collection(config);
+    live = await collection(config, c.settings.type);
   }
   if (live.name !== c.settings.name || live.uri !== d.uri || live.copies !== c.settings.copies) stop(`The collection on chain (${config}) isn't the one described here. Don't publish it.`);
-  Object.assign(d, { network: 'LEZ testnet 0.4.1', mint: NET.mint, config, definition: pda('definition_pda'), creator: payer }); saveDone(d);
+  Object.assign(d, { network: 'LEZ testnet 0.4.1', mint: mint.id, config, definition: pda('definition_pda'), creator: payer }); saveDone(d);
   say(`\n${c.settings.name} is on chain.\nCollection: ${config}\nNext: node launch.mjs build`);
 }
 
@@ -252,11 +270,17 @@ const metadata = (s) => ({
 export function buildApp(c, d) {
   const s = c.settings;
   const tree = Object.fromEntries(Object.entries(readTree(join(CODE, 'template', 'qml'))).map(([p, b]) => ['qml/' + p, b]));
-  const items = c.items.map((i) => ({ name: i.name, picture: `art/${String(i.number).padStart(4, '0')}.${i.type}`, width: i.width, height: i.height, traits: Object.entries(i.traits) }));
-  c.items.forEach((i, n) => { tree['qml/' + items[n].picture] = i.bytes; });
+  const items = c.parts ? [] : c.items.map((i) => ({ name: i.name, picture: `art/${String(i.number).padStart(4, '0')}.${i.type}`, width: i.width, height: i.height, traits: Object.entries(i.traits) }));
+  items.forEach((i, n) => { tree['qml/' + i.picture] = c.items[n].bytes; });
+  // A generative collection's app holds the parts and puts them together on screen.
+  const parts = c.parts && { ...c.parts.recipe, layers: c.parts.layers.map((l, n) => ({ name: l.name, values: l.values, pictures: l.pictures.map((p, i) => {
+    const path = `art/${n + 1}-${i + 1}.png`;
+    tree['qml/' + path] = p.bytes;
+    return [p.value, p.when, path];
+  }) })) };
   // JSON inside a script: these two characters end a line in older engines.
-  const js = (v) => JSON.stringify(v, null, 1).replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
-  tree['qml/data.mjs'] = Buffer.from(`// Made by launch.mjs from collection.json, traits.csv and launched.json.\nexport var COLLECTION = ${js({ name: s.name, description: about(s), by: s.by, type: s.type, copies: s.copies, config: d.config })}\nexport var ITEMS = ${js(items)}\n`);
+  const js = (v, space = 1) => JSON.stringify(v, null, space).replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
+  tree['qml/data.mjs'] = Buffer.from(`// Made by launch.mjs from collection.json, traits.csv and launched.json.\nexport var COLLECTION = ${js({ name: s.name, description: about(s), by: s.by, type: s.type, copies: s.copies, config: d.config })}\nexport var ITEMS = ${js(items)}\nexport var PARTS = ${parts ? js(parts, 0) : 'null'}\n`);
   const icon = (c.icon && iconOf(c.icon)) || readFileSync(join(CODE, 'template', 'icon.png'));
   tree['src/icons/icon.png'] = icon;
   const meta = metadata(s);
@@ -266,7 +290,7 @@ export function buildApp(c, d) {
 async function build() {
   const { c, d } = ready();
   if (!d.config) stop('Make the collection first: node launch.mjs create');
-  const live = await collection(d.config);
+  const live = await collection(d.config, c.settings.type);
   if (!live || live.name !== c.settings.name || live.uri !== d.uri) stop('The collection in launched.json isn\'t on chain as described here.');
   const { bytes } = buildApp(c, d);
   mkdirSync(at('dist'), { recursive: true });
@@ -291,7 +315,7 @@ const LAUNCHER = '# NFT Launcher for Logos';
 const plain = (t) => t.replace(/[\\`*_[\]<>#|!]/g, '\\$&');
 export const readme = (s, list) => `# ${plain(title(s))}
 
-${about(s) ? plain(about(s)) + '\n\n' : ''}An NFT collection by ${plain(s.by)} for Logos Basecamp: ${s.type === 'series' ? `${num(s.copies)} pictures, one copy of each` : `${num(s.copies)} copies of one picture`}. Free to mint, on the LEZ testnet.
+${about(s) ? plain(about(s)) + '\n\n' : ''}An NFT collection by ${plain(s.by)} for Logos Basecamp: ${s.type === 'series' ? `${num(s.copies)} pictures, one copy of each` : s.type === 'generative' ? `${num(s.copies)} pictures put together from parts, one copy of each` : `${num(s.copies)} copies of one picture`}. Free to mint, on the LEZ testnet.
 
 ## Install
 
@@ -348,7 +372,7 @@ async function publish() {
   }
   // Only the collection's own files go public. Anything else in the folder stays here.
   await sh('git', ['add', '-u'], 'git');
-  const own = ['collection.json', 'traits.csv', 'launched.json', 'metadata.json', 'README.md', 'docs/LAUNCHER.md', ...c.items.map((i) => `art/${i.file}`)].filter((f) => existsSync(at(f)));
+  const own = ['collection.json', 'traits.csv', 'launched.json', 'metadata.json', 'README.md', 'docs/LAUNCHER.md', ...(c.parts ? c.parts.files : c.items.map((i) => `art/${i.file}`))].filter((f) => existsSync(at(f)));
   await sh('git', ['add', '--', ...new Set(own), 'basecamp'], 'git');
   const rest = (await run('git', ['ls-files', '--others', '--exclude-standard'], { cwd: DIR })).out.trim();
   if (rest) say(`Not published, because they aren't part of the collection:\n${rest.split('\n').slice(0, 10).map((f) => `  ${f}`).join('\n')}\nTo include one, run "git add" on it and publish a new version.`);
@@ -449,9 +473,9 @@ function status() {
 }
 async function setup() { const m = await import('./setup/server.mjs'); await m.serve(DIR, join(CODE, 'launch.mjs')); }
 
-const steps = { setup, check, create, build, publish, list, status };
+const steps = { setup, mix: mixCopies, check, create, build, publish, list, status };
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const step = steps[process.argv[2]];
-  if (!step) { say(readFileSync(fileURLToPath(import.meta.url), 'utf8').split('\n').slice(2, 14).map((l) => l.replace(/^\/\/ ?/, '')).join('\n')); process.exit(process.argv[2] ? 2 : 0); }
+  if (!step) { say(readFileSync(fileURLToPath(import.meta.url), 'utf8').split('\n').slice(2, 15).map((l) => l.replace(/^\/\/ ?/, '')).join('\n')); process.exit(process.argv[2] ? 2 : 0); }
   try { await step(); } catch (e) { console.error('\n' + (e instanceof Stop ? e.message : `Something went wrong: ${e.message}`)); process.exitCode = 1; }
 }

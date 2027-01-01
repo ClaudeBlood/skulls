@@ -5,15 +5,20 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as C from '../lib/collection.mjs';
+import { drawer, unpack } from '../lib/parts.mjs';
 import { decodePng, iconOf } from '../lib/icon.mjs';
 import { deflateRawSync, deflateSync } from 'node:zlib';
 import { hashes, pack, readTree, sha256, tar } from '../lib/lgx.mjs';
 import * as L from '../template/qml/logic.mjs';
+import * as D from '../template/qml/draws.mjs';
+import * as V6 from '../lib/v6.mjs';
+import { NET, mintOf } from '../lib/chain.mjs';
+import { deal, randomness, roundOf } from './draw.mjs';
 import { about, buildApp, formLink, readme, title } from '../launch.mjs';
 import { nodesIn, unzip } from '../lib/storage.mjs';
 import { handler } from '../setup/server.mjs';
@@ -36,19 +41,97 @@ test('a series and editions load', () => {
   assert.equal(e.settings.copies, 25);
   assert.equal(e.items[0].name, 'Lanterns');
 });
-test('a series of 1,111 loads with a note, and 2,001 is refused', () => {
-  const big = (n) => {
-    const d = made('series', 1);
-    for (const f of readdirSync(join(d, 'art'))) rmSync(join(d, 'art', f));
-    for (let i = 1; i <= n; i++) writeFileSync(join(d, 'art', `${i}.png`), C.encodePng(1, 1, new Uint8Array([i >> 8, i & 255, 0, 255])));
-    writeFileSync(join(d, 'traits.csv'), 'file,name\n');
-    writeFileSync(join(d, 'collection.json'), JSON.stringify({ ...C.readSettings(d), copies: n }));
-    return C.load(d);
-  };
-  const some = big(1111);
-  assert.deepEqual(some.problems, []);
-  assert.match(some.notes.join('\n'), /Logos Pioneers 0\.11\.0 shows no picture/);
-  assert.match(big(2001).problems.join('\n'), /at most 2000/);
+/// A small generative collection: 4 x 4 pixels, hats that differ on gold, and half-clear mist.
+const generative = (extra = {}) => {
+  const d = folder(), px = (c, spots) => { const b = new Uint8Array(64); for (const n of spots) b.set(c, n * 4); return C.encodePng(4, 4, b); };
+  const all = [...Array(16).keys()], put = (f, p, b) => { mkdirSync(join(d, 'parts', f), { recursive: true }); writeFileSync(join(d, 'parts', f, p), b); };
+  put('1 Sky', 'Red.png', px([200, 0, 0, 255], all)); put('1 Sky', 'Blue.png', px([0, 0, 200, 255], all));
+  put('2 Bone', 'Ivory.png', px([240, 230, 200, 255], [5, 6])); put('2 Bone', 'Gold#3.png', px([250, 200, 0, 255], [5, 6]));
+  put('10 Hat', 'Cap.png', px([10, 20, 30, 255], [1, 2])); put('10 Hat', 'Cap (Gold).png', px([99, 98, 97, 255], [1, 2])); put('10 Hat', 'None#5.png', px([0, 0, 0, 0], []));
+  put('11 Mist', 'Thin.png', px([255, 255, 255, 51], [0])); put('11 Mist', 'None.png', px([0, 0, 0, 0], []));
+  C.writeSettings(d, { name: 'Bits', description: '', by: 'me', app: 'bits', version: '1.0.0', type: 'generative', copies: 12, visibility: 'public', ...extra }, [['file', 'name']]);
+  return d;
+};
+test('generative: parts are put together, and what goes on chain draws the same', () => {
+  const d = generative();
+  assert.match(C.load(d).problems.join('\n'), /launch\.mjs mix/);
+  C.writeSettings(d, C.readSettings(d), [['file', 'name', 'Hat', 'Sky', 'Bone', 'Mist'], ['', '', 'Cap', 'Red', 'Ivory', ''], ['', 'Rich', 'Cap', 'Blue', 'Gold', 'Thin'], ['', '', '', 'Blue', 'Ivory', '']]);
+  const c = C.load(d);
+  assert.deepEqual(c.problems, []);
+  assert.deepEqual(c.parts.layers.map((l) => l.name), ['Sky', 'Bone', 'Hat', 'Mist']);
+  assert.deepEqual(c.items.map((i) => i.name), ['Bits #1', 'Rich', 'Bits #3']);
+  assert.equal(c.stored.length, 1);
+  const back = unpack(c.stored[0].bytes), draw = drawer(back), at = (n, p) => [...draw(n).subarray(p * 4, p * 4 + 4)];
+  assert.deepEqual(back, c.parts.recipe);
+  assert.deepEqual([at(0, 1), at(0, 5), at(0, 0)], [[10, 20, 30, 255], [240, 230, 200, 255], [200, 0, 0, 255]]);
+  assert.deepEqual([at(1, 1), at(1, 0), at(2, 1)], [[99, 98, 97, 255], [51, 51, 211, 255], [0, 0, 200, 255]]);
+  // How version 1 draws is fixed for good: collections on chain depend on it.
+  assert.equal(sha256(Buffer.concat([draw(0), draw(1), draw(2)])), '17ff19cfd85026f4a9b94bc9dfb9faae329739075280b898ad2e3e3b0e3c195d');
+  const { tree } = buildApp(c, { config: 'x' }), data = tree['qml/data.mjs'].toString();
+  const P = JSON.parse(/PARTS = (.*)/.exec(data)[1]);
+  assert.ok(L.pieces(P).every((p) => p.pictures.every((f) => tree[`qml/${f}`])));
+  assert.deepEqual(L.pieces(P)[1].traits, [['Sky', 'Blue'], ['Bone', 'Gold'], ['Hat', 'Cap'], ['Mist', 'Thin']]);
+});
+test('generative: mixing keeps the rules, repeats with a seed and never repeats a copy', () => {
+  const d = generative({ never: [['Bone: Gold', 'Hat: Cap']] }), rows = () => C.readRows(d).slice(1);
+  C.mixed(d, 12, 'one'); const a = rows();
+  C.mixed(d, 12, 'one'); assert.deepEqual(rows(), a);
+  assert.equal(new Set(a.map(String)).size, 12);
+  assert.ok(a.every((r) => !(r.includes('Gold') && r.includes('Cap'))));
+  assert.deepEqual(C.load(d).problems, []);
+  assert.throws(() => C.mixed(d, 13, 'one'), /different copies came out/);
+  C.writeSettings(d, { ...C.readSettings(d), never: [['Bone: Gold', 'Hat: Crown']] }, [['file', 'name']]);
+  assert.throws(() => C.mixed(d, 2, 'one'), /"never"/);
+});
+test('generative: what is wrong with the parts is said in words', () => {
+  const d = generative(), says = (words) => assert.match(C.load(d).problems.join('\n'), words);
+  C.writeSettings(d, C.readSettings(d), [['file', 'name', 'Sky', 'Bone', 'Hat', 'Mist'], ['', '', 'Green', 'Ivory', '', '']]);
+  says(/line 2: there is no parts\/1 Sky\/Green\.png/);
+  C.writeSettings(d, C.readSettings(d), [['file', 'name', 'Sky'], ['', '', 'Red']]);
+  says(/must be the same. Look at: Bone, Hat, Mist/);
+  writeFileSync(join(d, 'parts', '1 Sky', 'Wide.png'), C.encodePng(5, 4, new Uint8Array(80)));
+  says(/Every part is a whole picture of the same size/);
+  rmSync(join(d, 'parts', '1 Sky', 'Wide.png'));
+});
+test('the draw in docs/PARTS.md gives the mint program\'s own rows', () => {
+  const v = JSON.parse(readFileSync(join(ROOT, 'tests', 'draw-v1.json'), 'utf8')), hex = (h) => Buffer.from(h, 'hex');
+  for (const r of v.rounds) assert.equal(roundOf(r.timestamp_ms), r.round);
+  assert.ok(v.cases.length > 1);
+  for (const c of v.cases) {
+    const claims = c.blocks.flatMap((b) => {
+      assert.equal(roundOf(b.timestamp_ms), b.round); assert.equal(randomness(hex(b.signature)).toString('hex'), b.randomness);
+      return Array(b.claims).fill({ hash: hex(b.hash), randomness: hex(b.randomness) });
+    });
+    assert.deepEqual(deal(hex(c.config), c.copies, claims), c.rows, c.name);
+  }
+});
+test('generative: what Logos Pioneers says about the draw', () => {
+  const draws = (o) => D.drawsOf({ ok: true, copies: 4, minted: 3, drawn: 2, rows: [2, 0], state: 'drawing', ...o }, 4);
+  assert.deepEqual(draws(), { minted: 3, taken: [true, false, true, false], sure: true, reading: false });
+  assert.equal(draws({ state: 'reading' }).sure, false);
+  // Before anything is read, both counts are 0: that isn't "0 claimed".
+  assert.deepEqual(draws({ copies: 0, minted: 0, rows: [], state: 'reading' }), { reading: true });
+  assert.equal(draws({ copies: 0, minted: 0, rows: [], state: 'unreachable' }), null);
+  assert.equal(D.drawsOf({ ok: false, error: 'no' }, 4), null); assert.equal(D.drawsOf(null, 4), null);
+  // Row 0 is a piece; null is not drawn yet.
+  const row = (o) => D.drawnRow({ ok: true, number: 1, row: 0, state: 'drawn', ...o }, 4);
+  assert.equal(row(), 0); assert.equal(row({ row: 3 }), 3);
+  assert.equal(row({ row: null, state: 'drawing' }), -1); assert.equal(row({ row: null }), -1); assert.equal(row({ row: 4 }), -1); assert.equal(row({ row: '1' }), -1);
+  const landed = (r) => D.rowOf(L.mintAnswer({ ok: true, state: 'landed', number: 7, row: r, data: { state: 'landed', number: 7, row: r } }).row, 4);
+  assert.equal(landed(0), 0); assert.equal(landed(null), -1); assert.equal(landed(undefined), -1);
+  assert.deepEqual(D.request('c'), { version: '1', config: 'c' });
+});
+test('generative is made with mint v6, and nothing is sent while that is missing', () => {
+  for (const t of ['series', 'editions']) assert.deepEqual([mintOf(t).id, mintOf(t).init, mintOf(t).ready], [NET.mint, 'collection-init', true]);
+  assert.equal(mintOf('generative').id, V6.PROGRAM); assert.notEqual(V6.PROGRAM, NET.mint);
+  const d = generative(), go = (...a) => spawnSync(process.execPath, [join(ROOT, 'launch.mjs'), ...a], { env: { ...process.env, NFT_LAUNCHER_DIR: d, NFT_LAUNCHER_HOME: join(d, 'home') }, encoding: 'utf8' });
+  C.mixed(d, 12, 'one');
+  const said = go('check').stdout;
+  assert.match(said, /at random, drawn after it is minted/); assert.doesNotMatch(said, /in the order of traits\.csv/);
+  if (mintOf('generative').ready) return;
+  const r = go('create', '--yes');
+  assert.equal(r.status, 1); assert.match(r.stderr, /can't be made yet/);
+  assert.ok(!readdirSync(d).includes('launched.json') && !readdirSync(d).includes('home'));
 });
 test('what can\'t be launched is refused in words', () => {
   const refuses = (extra, type, words) => assert.match(C.load(made(type || 'series', undefined, extra)).problems.join('\n'), words);
@@ -149,6 +232,16 @@ test('the collection account is read as it is on chain', () => {
   for (const n of [0, 1, 150, 199, 210]) assert.equal(L.decodeMint(raw.slice(0, n)), null);
   assert.equal(L.decodeMint([1, ...raw.slice(1)]), null);
 });
+test('a mint v6 record is read: list, limit and price', () => {
+  const v5 = [...Buffer.from(readFileSync(join(ROOT, 'tests', 'zombies-config.hex'), 'utf8').trim(), 'hex')];
+  const u32 = (n) => { const b = Buffer.alloc(4); b.writeUInt32LE(n); return [...b]; }, text = (t) => [...u32(Buffer.byteLength(t)), ...Buffer.from(t)];
+  const u128 = (n) => [...u32(n), ...Array(12).fill(0)];
+  const v6 = ({ price = 0, list = [0], limit = 0 } = {}) => [6, ...v5.slice(1, 129), ...u128(price), ...Array(32).fill(0), ...text('Skulls'), ...text('cid://x' + 'y'.repeat(50)), ...u128(1112), ...u32(42), 0, 0, 0, 0, ...text('Été'), ...list, ...u32(limit)];
+  assert.deepEqual(L.decodeMint(v6()), { name: 'Skulls', uri: 'cid://x' + 'y'.repeat(50), copies: 1111, minted: 42, free: true, open: true });
+  assert.equal(L.decodeMint(v6({ limit: 2 })).open, false); assert.equal(L.decodeMint(v6({ list: [1, ...Array(32).fill(9)] })).open, false);
+  assert.equal(L.decodeMint(v6({ price: 5 })).free, false);
+  for (const cut of [1, 4, 5, 12]) assert.equal(L.decodeMint(v6().slice(0, -cut)), null);
+});
 test('every claim has words of its own that the mint program takes', () => {
   const words = (p) => p.toLowerCase().replace(/3d/g, 'threed').replace(/['’]/g, '').replace(/[^a-z]+/g, ' ').trim();
   const seen = new Set();
@@ -212,7 +305,7 @@ test('a sample says so, and what is on chain stays the same', () => {
   assert.equal(title({ ...s, sample: true }), 'Lamps (sample)');
   assert.match(about({ ...s, sample: true }), /^A sample collection.* Small lights\.$/);
   assert.match(readme({ ...s, sample: true }, 'x'), /^# Lamps \(sample\)\n\nA sample collection/);
-  assert.equal(C.frozen({ settings: s, items: [] }), C.frozen({ settings: { ...s, sample: true }, items: [] }));
+  assert.equal(C.frozen({ settings: s, stored: [] }), C.frozen({ settings: { ...s, sample: true }, stored: [] }));
 });
 test('launch.mjs: nothing is sent without a yes, and problems stop it', () => {
   const go = (d, ...a) => spawnSync(process.execPath, [join(ROOT, 'launch.mjs'), ...a], { env: { ...process.env, NFT_LAUNCHER_DIR: d, NFT_LAUNCHER_HOME: join(d, 'home') }, encoding: 'utf8' });

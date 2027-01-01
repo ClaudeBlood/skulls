@@ -7,6 +7,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as C from '../lib/collection.mjs';
+import { readParts } from '../lib/parts.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const FILE = /^[^/\\\u0000-\u001f]{1,120}$/;
@@ -22,12 +23,15 @@ function body(req, most) {
   });
 }
 
+const summary = (c) => c.settings.type !== 'generative' ? null
+  : readParts(c.dir).layers.map((l) => ({ name: l.name, values: l.values.length }));
+
 export function handler(dir, launch, key) {
-  let running = null;
+  let running = null, last = null;
   const done = () => existsSync(join(dir, 'launched.json')) ? JSON.parse(readFileSync(join(dir, 'launched.json'), 'utf8')) : {};
   const state = () => {
-    const c = C.load(dir), d = done(), rows = C.readRows(dir);
-    return { settings: c.settings, rows, files: C.artFiles(dir), problems: c.problems, notes: c.notes, fixed: Boolean(d.frozen), config: d.config || '', listed: d.listed || '', running: running !== null };
+    const c = last = C.load(dir), d = done(), rows = C.readRows(dir);
+    return { settings: c.settings, rows, files: c.settings.type === 'generative' ? [] : C.artFiles(dir), parts: summary(c), problems: c.problems, notes: c.notes, fixed: Boolean(d.frozen), config: d.config || '', listed: d.listed || '', running: running !== null };
   };
   return async (req, res) => {
     const send = (code, data, type = 'application/json') => { res.writeHead(code, { 'content-type': type, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer' }); res.end(type === 'application/json' ? JSON.stringify(data) : data); };
@@ -38,6 +42,12 @@ export function handler(dir, launch, key) {
       if (!/^127\.0\.0\.1:\d+$/.test(req.headers.host || '') || given.length !== want.length || !timingSafeEqual(given, want)) return send(403, { error: 'Open the address that launch.mjs printed.' });
       if (req.method === 'GET' && url.pathname === '/') return send(200, readFileSync(join(HERE, 'page.html')), 'text/html; charset=utf-8');
       if (req.method === 'GET' && url.pathname === '/state') return send(200, state());
+      const piece = /^\/piece\/(\d{1,5})$/.exec(url.pathname);
+      if (piece && req.method === 'GET') {
+        const p = (last || (last = C.load(dir))).parts, n = Number(piece[1]) - 1;
+        if (!p || n < 0 || n >= p.items.length) return send(404, { error: 'No such picture.' });
+        return send(200, C.encodePng(p.width, p.height, p.draw(n)), 'image/png');
+      }
       const art = /^\/art\/(.+)$/.exec(url.pathname);
       const file = art ? decodeURIComponent(art[1]) : '';
       if (art && (!FILE.test(file) || file.startsWith('.') || !C.PICTURE.test(file))) return send(400, { error: 'Pictures are PNG, JPEG, GIF or WebP files.' });
@@ -47,10 +57,22 @@ export function handler(dir, launch, key) {
         return send(200, b, info ? TYPES[info.type] : 'application/octet-stream');
       }
       if (req.headers['x-key'] !== key) return send(403, { error: 'Not allowed.' });
-      if (art || (req.method === 'PUT' && url.pathname === '/state')) {
+      const part = /^\/part\/([^/]+)\/([^/]+)$/.exec(url.pathname), partOf = part ? part.slice(1).map(decodeURIComponent) : [];
+      const all = req.method === 'DELETE' && url.pathname === '/parts', deal = req.method === 'POST' && url.pathname === '/mix';
+      if (part && (!partOf.every((f) => FILE.test(f) && !f.startsWith('.')) || !/\.png$/i.test(partOf[1]))) return send(400, { error: 'Parts are PNG pictures, in a folder for each trait.' });
+      if (art || part || all || deal || (req.method === 'PUT' && url.pathname === '/state')) {
         if (running) return send(409, { error: 'Wait until the running step is done.' });
-        if (done().frozen && art) return send(409, { error: 'The art is fixed once the collection is being made.' });
+        if (done().frozen && (art || part || all || deal)) return send(409, { error: 'The art is fixed once the collection is being made.' });
       }
+      if (part && req.method === 'PUT') {
+        const b = await body(req, 8 * 1024 * 1024), info = C.imageInfo(b);
+        if (!info || info.type !== 'png') return send(400, { error: `${partOf[1]} isn't a PNG picture.` });
+        mkdirSync(join(dir, 'parts', partOf[0]), { recursive: true });
+        writeFileSync(join(dir, 'parts', ...partOf), b);
+        return send(200, {});
+      }
+      if (all) { rmSync(join(dir, 'parts'), { recursive: true, force: true }); C.writeSettings(dir, C.readSettings(dir), [['file', 'name']]); return send(200, state()); }
+      if (deal) { C.mixed(dir, Number(JSON.parse(await body(req, 1000)).copies), randomBytes(6).toString('hex')); return send(200, state()); }
       if (art && req.method === 'PUT') {
         const b = await body(req, 8 * 1024 * 1024);
         if (!C.imageInfo(b)) return send(400, { error: `${file} isn't a picture this can use.` });

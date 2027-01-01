@@ -2,14 +2,15 @@
 // Logos Pioneers does the minting: this app asks it, holds no keys and sends nothing itself.
 import QtQuick
 import "logic.mjs" as Logic
+import "draws.mjs" as Draws
 import "data.mjs" as Data
 
 Item {
     id: root
     objectName: "nftCollection"
     readonly property var collection: Data.COLLECTION
-    readonly property var items: Data.ITEMS
-    readonly property bool series: collection.type === "series"
+    readonly property var items: Data.PARTS ? Logic.pieces(Data.PARTS) : Data.ITEMS
+    readonly property bool series: collection.type !== "editions"
     property int minted: -1             // -1: not known
     property bool asking: false
     property string note: ""
@@ -17,6 +18,16 @@ Item {
     property bool pioneersMissing: false
     property var mine: []               // numbers claimed since the app opened
     property int open: -1               // the item shown large
+    // A generative collection: which piece a copy is gets drawn after its mint is in a block.
+    readonly property bool drawn: collection.type === "generative"
+    property bool sure: false           // `taken` is whole, as far as the chain is read
+    property bool reading: false        // Logos Pioneers is still reading the chain
+    property var taken: []              // for each piece, whether a copy has it
+    property var mineRows: []           // the pieces of `mine`
+    property var drawing: []            // copies minted here whose piece isn't known yet
+    property int looks: 0               // how often that was looked up
+    property int got: -1                // the piece just minted, while it is shown
+    onOpenChanged: if (open !== got) got = -1
     readonly property bool soldOut: minted >= 0 && minted >= collection.copies
     readonly property int edge: width < 620 ? 18 : 40
     readonly property var bridge: typeof logos !== "undefined" ? logos : null
@@ -26,6 +37,7 @@ Item {
 
     function readCount() {
         if (!bridge || !bridge.callModuleAsync) return
+        if (drawn) return readDraws()
         var params = JSON.stringify([{ account_id: collection.config, program_account_id: Logic.MINT_PROGRAM }])
         try {
             bridge.callModuleAsync("logos_pioneers_core", "read", ["getAccountView", params], function (reply) {
@@ -37,12 +49,54 @@ Item {
             })
         } catch (e) { }
     }
+    /// How many are claimed and which pieces they are.
+    function readDraws() {
+        try {
+            bridge.callModuleAsync(Draws.CORE, Draws.DRAWS, [collection.config], function (reply) {
+                var found = Draws.drawsOf(Logic.answerOf(reply), root.items.length)
+                root.reading = found !== null && found.reading
+                if (!found || !found.taken) return
+                root.taken = found.taken
+                root.sure = found.sure
+                root.minted = Math.max(found.minted, Math.max.apply(null, [0].concat(root.mine)))
+            })
+        } catch (e) { }
+    }
+    /// Asks for the piece of a copy minted here.
+    function readRow(number) {
+        try {
+            bridge.callModuleAsync(Draws.CORE, Draws.ROW, [collection.config, String(number)], function (reply) {
+                var row = Draws.drawnRow(Logic.answerOf(reply), root.items.length)
+                if (row < 0 || root.drawing.indexOf(number) < 0) return
+                root.drawing = root.drawing.filter(function (n) { return n !== number })
+                root.reveal(row)
+                root.readCount()
+            })
+        } catch (e) { }
+    }
+    function reveal(row) {
+        mineRows = mineRows.concat([row])
+        got = row
+        open = row
+        say("You got " + items[row].name + ".", "good")
+    }
+    /// A copy of a generative collection is on chain: show it, or wait for its piece.
+    function landed(number, row) {
+        if (number > 0) mine = mine.concat([number])
+        if (minted >= 0 && minted < number) minted = number
+        if (row >= 0) return reveal(row)
+        if (number <= 0) return say("Your mint is on chain. See which one you got in Logos Pioneers, under Collections.", "good")
+        looks = 0
+        drawing = drawing.concat([number])
+        open = -1
+        say("Your mint is on chain. Drawing yours, about half a minute… If you close this, it shows in Logos Pioneers.", "")
+    }
     function mint() {
         if (asking || soldOut) return
         if (!bridge || !bridge.request) { pioneersMissing = true; return }
         asking = true
         pioneersMissing = false
-        say("Finish it in Logos Pioneers. The made-up words you see there only tell your claim apart from others.", "")
+        say("Finish it in Logos Pioneers." + (drawn ? "" : " The made-up words you see there only tell your claim apart from others."), "")
         var done = false
         function answered(a, b, c) {
             if (done) return
@@ -50,6 +104,10 @@ Item {
             root.asking = false
             var got = Logic.mintAnswer(a, b, c)
             root.pioneersMissing = got.state === "missing"
+            if (root.drawn && got.state === "landed") {
+                root.landed(got.number, Draws.rowOf(got.row, root.items.length))
+                return root.readCount()
+            }
             root.say(got.message, got.state === "landed" ? "good" : got.state === "no" || got.state === "taken" ? "bad" : "")
             if (got.state === "landed" && got.number > 0) {
                 root.mine = root.mine.concat([got.number])
@@ -59,14 +117,24 @@ Item {
             root.readCount()
         }
         try {
-            bridge.request(Logic.MINT_INTENT, { version: "1", config: collection.config, prompt: Logic.claimText(collection.name, Math.random) }, answered)
+            bridge.request(Logic.MINT_INTENT, drawn ? Draws.request(collection.config)
+                : { version: "1", config: collection.config, prompt: Logic.claimText(collection.name, Math.random) }, answered)
         } catch (e) { answered(false, null, "unavailable") }
     }
     function say(text, kind) { note = text; noteKind = kind }
     function step(by) { if (open >= 0) open = (open + by + items.length) % items.length }
 
     Component.onCompleted: readCount()
-    Timer { interval: 60000; running: root.visible; repeat: true; onTriggered: root.readCount() }
+    Timer { interval: root.reading ? 5000 : 60000; running: root.visible; repeat: true; onTriggered: root.readCount() }
+    Timer {
+        interval: root.looks < 36 ? 5000 : 60000
+        running: root.drawing.length > 0; repeat: true
+        onTriggered: {
+            root.looks++
+            if (root.looks === 36) root.say("Your mint is on chain. Which one you got can’t be read just now. It shows here, and in Logos Pioneers under Collections, as soon as it can.", "")
+            for (var i = 0; i < root.drawing.length; i++) root.readRow(root.drawing[i])
+        }
+    }
 
     // The words, the button and the count: over the grid, or beside the one picture.
     component Head: Column {
@@ -121,7 +189,7 @@ Item {
         Text {
             width: Math.min(parent.width, skin.px(680))
             textFormat: Text.PlainText
-            text: "You pay only the network fee, in test LEZ. This is the LEZ testnet."
+            text: (root.drawn ? "You get one of the unclaimed ones, drawn at random after you mint. " : "") + "You pay only the network fee, in test LEZ. This is the LEZ testnet."
             color: skin.dim; font.family: skin.sans; font.pixelSize: skin.px(14); wrapMode: Text.Wrap
         }
     }
@@ -177,8 +245,9 @@ Item {
             id: cell
             required property int index
             readonly property var it: root.items[index]
-            readonly property bool claimed: root.minted > index
-            readonly property bool yours: root.mine.indexOf(index + 1) >= 0
+            readonly property bool known: root.drawn ? root.sure || claimed : root.minted >= 0
+            readonly property bool claimed: root.drawn ? root.taken[index] === true : root.minted > index
+            readonly property bool yours: root.drawn ? root.mineRows.indexOf(index) >= 0 : root.mine.indexOf(index + 1) >= 0
             width: grid.cellWidth - grid.gap
             height: grid.cellHeight
             activeFocusOnTab: true
@@ -197,7 +266,7 @@ Item {
                 CollectionPicture { anchors.fill: parent; anchors.margins: 6; look: skin; item: cell.it; most: 480 }
             }
             Text { id: cellName; anchors.top: frame.bottom; anchors.topMargin: 7; width: parent.width; textFormat: Text.PlainText; text: cell.it.name; elide: Text.ElideRight; color: skin.ink; font.family: skin.sans; font.pixelSize: skin.px(15); font.weight: Font.Medium }
-            Text { anchors.top: cellName.bottom; width: parent.width; textFormat: Text.PlainText; text: cell.yours ? "Yours" : root.minted < 0 ? "#" + (cell.index + 1) : cell.claimed ? "Claimed" : "Not claimed"; color: cell.yours ? skin.good : skin.dim; font.family: skin.sans; font.pixelSize: skin.px(14) }
+            Text { anchors.top: cellName.bottom; width: parent.width; textFormat: Text.PlainText; text: cell.yours ? "Yours" : !cell.known ? (root.drawn ? "" : "#" + (cell.index + 1)) : cell.claimed ? "Claimed" : "Not claimed"; color: cell.yours ? skin.good : skin.dim; font.family: skin.sans; font.pixelSize: skin.px(14) }
             MouseArea { id: cellArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.open = cell.index }
         }
     }
@@ -249,12 +318,14 @@ Item {
                     visible: root.series
                     width: parent.width
                     spacing: 8
-                    Text { width: parent.width; textFormat: Text.PlainText; text: page.it ? page.it.name : ""; color: skin.ink; font.family: skin.sans; font.pixelSize: skin.px(28); font.weight: Font.DemiBold; wrapMode: Text.Wrap }
+                    Text { width: parent.width; textFormat: Text.PlainText; text: !page.it ? "" : root.got === root.open ? "You got " + page.it.name : page.it.name; color: skin.ink; font.family: skin.sans; font.pixelSize: skin.px(28); font.weight: Font.DemiBold; wrapMode: Text.Wrap }
                     Text {
+                        visible: text !== ""
                         width: parent.width
-                        readonly property bool yours: root.mine.indexOf(root.open + 1) >= 0
+                        readonly property bool yours: root.drawn ? root.mineRows.indexOf(root.open) >= 0 : root.mine.indexOf(root.open + 1) >= 0
                         textFormat: Text.PlainText
-                        text: "Number " + Logic.formatNumber(root.open + 1) + " of " + Logic.formatNumber(root.items.length) + (yours ? ". It’s yours, in Logos Pioneers under Collections." : root.minted < 0 ? "" : root.minted > root.open ? ". Claimed." : root.minted === root.open ? ". Next to be claimed." : ". Not claimed yet.")
+                        text: root.drawn ? (yours ? "It’s yours, in Logos Pioneers under Collections." : root.taken[root.open] === true ? "Claimed." : root.sure ? "Not claimed yet." : "")
+                            : "Number " + Logic.formatNumber(root.open + 1) + " of " + Logic.formatNumber(root.items.length) + (yours ? ". It’s yours, in Logos Pioneers under Collections." : root.minted < 0 ? "" : root.minted > root.open ? ". Claimed." : root.minted === root.open ? ". Next to be claimed." : ". Not claimed yet.")
                         color: yours ? skin.good : skin.dim
                         font.family: skin.sans; font.pixelSize: skin.px(16); wrapMode: Text.Wrap
                     }
