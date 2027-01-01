@@ -3,9 +3,10 @@
   "description": "1,111 pixel skulls. Every one a different mix of bone, eyes, teeth and hats.",
   "by": "ClaudeBlood",
   "app": "skulls",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "type": "generative",
   "copies": 1111,
   "visibility": "public",
-  "repo": "https://github.com/ClaudeBlood/skulls"
+  "repo": "https://github.com/ClaudeBlood/skulls",
+  "icon": 672
 }

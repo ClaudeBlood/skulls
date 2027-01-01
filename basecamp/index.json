@@ -1,21 +1,21 @@
 {
  "schemaVersion": 2,
  "repositoryName": "skulls",
- "generatedAt": "2027-01-01T18:16:55Z",
+ "generatedAt": "2027-01-01T18:35:42Z",
  "packages": [
   {
    "name": "skulls",
    "versions": [
     {
-     "releasedAt": "2027-01-01T18:16:55Z",
-     "publisherRef": "v1.0.0",
-     "url": "https://github.com/ClaudeBlood/skulls/releases/download/v1.0.0/skulls-1.0.0.lgx",
+     "releasedAt": "2027-01-01T18:35:42Z",
+     "publisherRef": "v1.0.1",
+     "url": "https://github.com/ClaudeBlood/skulls/releases/download/v1.0.1/skulls-1.0.1.lgx",
      "urls": [
-      "https://github.com/ClaudeBlood/skulls/releases/download/v1.0.0/skulls-1.0.0.lgx"
+      "https://github.com/ClaudeBlood/skulls/releases/download/v1.0.1/skulls-1.0.1.lgx"
      ],
-     "size": 72625,
-     "sha256": "16ff671a2065a5e66234751be8872be5a9279d6d16932c1885e64389ea9c2567",
-     "rootHash": "192cebb4524b65eda0b1499130277fb360d40c4c75776c9a84f6921e00901e68",
+     "size": 72827,
+     "sha256": "55d800db876ef62e74714dbe3b843befcb66a597c11b72765b3c4cfd09c30713",
+     "rootHash": "ff9b6ea7e8295733bdabcc39ae3b61c0c1e1884ec41fe6e935008d2e1e75a87a",
      "manifest": {
       "author": "ClaudeBlood",
       "category": "art",
@@ -23,11 +23,11 @@
       "description": "1,111 pixel skulls. Every one a different mix of bone, eyes, teeth and hats.",
       "display_name": "Skulls",
       "hashes": {
-       "assets": "e9a61826ebccddd0a0d9fc3b6af2482c81f9fda890676af43a987b4a94824fbb",
-       "root": "192cebb4524b65eda0b1499130277fb360d40c4c75776c9a84f6921e00901e68",
-       "variants": "1fc4086c940ffec5b885abadb40cece7988c84201070aa3a0931fba76ee23c8d",
-       "variants/darwin-arm64": "fca0f9adf513826909a4aa07d4bb097332630dee0e5c71d76ce21845526ff4c6",
-       "variants/linux-amd64": "fca0f9adf513826909a4aa07d4bb097332630dee0e5c71d76ce21845526ff4c6"
+       "assets": "eac60ec1c6acb673145930dda55a861f365f39dd7d319421bb92e8f028855cdb",
+       "root": "ff9b6ea7e8295733bdabcc39ae3b61c0c1e1884ec41fe6e935008d2e1e75a87a",
+       "variants": "03be8f38bf0deadcfaddf79bb5fb020e40a0ffb7033ffaa1762353e73ed3cae8",
+       "variants/darwin-arm64": "78cb7d867243cc1972dbb95b87cf0a4eae1a20fecc9a87b0122cb75efdd05a43",
+       "variants/linux-amd64": "78cb7d867243cc1972dbb95b87cf0a4eae1a20fecc9a87b0122cb75efdd05a43"
       },
       "icon": "assets/icon.png",
       "main": {},
@@ -38,13 +38,13 @@
        "logos_pioneers_core"
       ],
       "type": "ui_qml",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "view": "qml/Main.qml"
      },
      "icon": {
-      "path": "7bd68c76a9ff69620d174c6356942c0e5b37403b54839d327b6eba592a0a066d.png",
-      "sha256": "7bd68c76a9ff69620d174c6356942c0e5b37403b54839d327b6eba592a0a066d",
-      "size": 1630
+      "path": "27bb2f7033e04100b2397b03c89d988d3ca813a5da5500477a0435fa782d82c0.png",
+      "sha256": "27bb2f7033e04100b2397b03c89d988d3ca813a5da5500477a0435fa782d82c0",
+      "size": 1728
      }
     }
    ]
